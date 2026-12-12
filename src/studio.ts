@@ -20,6 +20,7 @@ export function studio(
   root: HTMLElement,
   language: () => number,
   exit: () => void,
+  onWin: (event: "orbit" | "sudoku") => void,
 ) {
   const tr = (s: string) => s.split("|")[language()];
   const levels = () =>
@@ -139,6 +140,7 @@ export function studio(
     changed();
   }
   function changed() {
+    if (won()) onWin(isSudoku() ? "sudoku" : "orbit");
     save(key(), state);
     draw();
     beep();
