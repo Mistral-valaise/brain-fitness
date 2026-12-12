@@ -54,20 +54,10 @@ Game sharing is unchecked by default. Withdrawal stops future game events in tha
 - Node sends traces and logs to bf-collector:4318. Collector exports traces to Tempo and logs to Loki's native OTLP endpoint.
 - Grafana reads Prometheus, Tempo and Loki through internal Services.
 
-## Optional Mimir
+## Metrics storage
 
-MIMIR=true adds a second Grafana datasource and a filtered Prometheus remote write for bf_ series. It assumes a separately operated gateway in monitoring with tenant brain-fitness. Adjust both endpoints and tenant in obs/mimir.yaml for your own installation. The example uses cluster-internal HTTP on a trusted network. Tenant headers do not authenticate clients. Use authenticated TLS for external installations.
-
-The separate Grafana mimir-distributed chart can be rendered for capacity planning with the following command. The default distributed installation is not sized for the Developer Sandbox.
-
-```bash
-helm template metrics mimir-distributed --repo https://grafana.github.io/helm-charts --version 6.2.3 -n monitoring > /tmp/mimir.yaml
-MIMIR=true bash deploy/observed.sh render > /tmp/brain-fitness-mimir.yaml
-MIMIR=true OFFLINE=true bash deploy/observed.sh apply
-```
-
-Before enabling this profile verify gateway connectivity, storage and tenant access. Check bf_ready_seconds_count from Mimir in Explore. Reapply without MIMIR to disable forwarding.
+The [Prometheus Community chart](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus) deploys the only metrics backend. Grafana uses the default datasource `prometheus` at `http://bf-prometheus-server:9090`. Remote write is disabled. Prometheus stores samples on ephemeral storage for up to 24 hours or 1 GB, whichever limit is reached first.
 
 ## Rollback and cleanup
 
-Use `helm history bf -n "$PROJECT"`, then `helm rollback bf REVISION -n "$PROJECT" --wait` and repeat smoke checks. Remove the observed release with `helm uninstall bf -n "$PROJECT"`. The separately managed bf-grafana-admin Secret remains. Delete it only when no longer needed. Removing the observed release does not uninstall a separate Mimir stack or the static demo.
+Use `helm history bf -n "$PROJECT"`, then `helm rollback bf REVISION -n "$PROJECT" --wait` and repeat smoke checks. Remove the observed release with `helm uninstall bf -n "$PROJECT"`. The separately managed bf-grafana-admin Secret remains. Delete it only when no longer needed. Removing the observed release does not uninstall the static demo.
