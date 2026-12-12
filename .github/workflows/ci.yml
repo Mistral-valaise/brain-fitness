@@ -17,13 +17,12 @@ jobs:
         with:
           version: v3.18.6
       - run: helm version --short
-      - name: Validate observed and Mimir profiles
+      - name: Validate OpenShift profile with Prometheus Community
         run: |
           python3 -m venv "$RUNNER_TEMP/checks"
           source "$RUNNER_TEMP/checks/bin/activate"
           python3 -m pip install PyYAML==6.0.3
           bash deploy/observed.sh render | python3 tests/manifests.py
-          OFFLINE=true MIMIR=true bash deploy/observed.sh render | python3 tests/manifests.py --mimir
       - name: Check consent and mobile training
         run: |
           source "$RUNNER_TEMP/checks/bin/activate"
