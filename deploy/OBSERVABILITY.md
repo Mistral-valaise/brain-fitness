@@ -4,7 +4,7 @@ Use a dedicated sandbox project. The observed release has its own Route and orig
 
 ## Install
 
-Requires Node 24, Helm 3 (tested with 3.18.6), OpenSSL, curl, bash and oc. From the repository root, after oc login:
+Requires Node 24, Helm 3 or 4 (tested with 3.18.6 and 4.3.1), OpenSSL, curl, bash and oc. From the repository root, after oc login:
 
 ```bash
 npm ci
@@ -16,7 +16,7 @@ oc -n "$PROJECT" get limitrange
 OFFLINE=true bash deploy/observed.sh apply
 ```
 
-The render step downloads exact versions from Chart.lock using temporary Helm repository settings. OFFLINE reuses the downloaded subcharts. Rebuild after changing Chart.lock. Always run the wrapper to stage the compiled app. Apply uses an atomic Helm upgrade and then checks the public page. A failed post-install curl does not trigger automatic rollback. This profile needs access to pull images from Docker Hub and Quay.
+The render step downloads exact versions from Chart.lock using temporary Helm repository settings. OFFLINE reuses the downloaded subcharts. Rebuild after changing Chart.lock. Always run the wrapper to stage the compiled app. Apply uses a Helm upgrade with rollback on failure and then checks the public page. A failed post-install curl does not trigger automatic rollback. This profile needs access to pull images from Docker Hub and Quay.
 
 | Resource | Steady-state requests | Limits |
 |---|---:|---:|
