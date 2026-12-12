@@ -23,6 +23,11 @@ jobs:
           source "$RUNNER_TEMP/checks/bin/activate"
           python3 -m pip install PyYAML==6.0.3
           bash deploy/observed.sh render | python3 tests/manifests.py
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4
+        with:
+          version: v4.3.1
+      - name: Check Helm 4 OpenShift security contexts
+        run: OFFLINE=true bash deploy/observed.sh render | "$RUNNER_TEMP/checks/bin/python" tests/manifests.py
       - name: Check consent and mobile training
         run: |
           source "$RUNNER_TEMP/checks/bin/activate"
