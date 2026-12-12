@@ -31,3 +31,14 @@ Roll back a subsequent deployment with `oc -n my-name-dev rollout undo deploymen
 ## Contributing
 
 Game rules live in src/game.ts, browser state in src/app.ts and translations in src/lang.ts. Run npm test before opening a PR. Verify all four languages at mobile and desktop widths. License selection pending.
+
+## Free play
+
+The daily workout stays at 15 prompts. Open Free play to choose a game. Each game and level resumes independently on this browser. The header switches theme and optional sound. Motion follows the browser's reduced-motion preference.
+
+- **Orbit Merge** — swipe, use arrow keys or tap the arrows. Equal tiles combine once per move. Choose an empty cell for the incoming tile. Reach 512, 1024 or 2048 on the 4×4 board.
+- **Sudoku** — five 9×9 puzzles per level, cycling after the fifth. Select an editable square, then use the keypad or number keys. Notes toggle candidates in empty cells. Hint fills the current square. Incorrect entries are underlined. Use Backspace or ⌫ to clear.
+
+The offline generator (Python 3.10+, scripts/generate.py) classifies puzzles by the solver needed. Easy uses naked singles, medium additionally requires hidden singles, hard needs search beyond these two techniques. These are implementation-specific ratings. The test suite independently checks uniqueness.
+
+With the local server running, install Python Playwright and its Chromium browser, then run `python3 tests/browser.py` for the four-language mobile and desktop smoke tests.

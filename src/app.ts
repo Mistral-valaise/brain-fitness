@@ -1,3 +1,4 @@
+import { studio } from "./studio.js";
 import { labels, languages } from "./lang.js";
 import { question, nextLevel } from "./game.js";
 const main = document.querySelector("main")!;
@@ -46,7 +47,7 @@ let daily = false,
   results: number[] = [];
 let q: ReturnType<typeof question>;
 let chosen: number[] = [];
-let phase: "home" | "preview" | "play" | "feedback" | "end" = "home";
+let phase: "studio" | "home" | "preview" | "play" | "feedback" | "end" = "home";
 let rotation = 0;
 select.value = languages[data.lang];
 select.onchange = () => {
@@ -54,6 +55,14 @@ select.onchange = () => {
   save();
   render();
 };
+const extra = studio(
+  main,
+  () => data.lang,
+  () => {
+    phase = "home";
+    render();
+  },
+);
 function home() {
   const cards = data.levels
     .map((level, i) =>
@@ -65,7 +74,7 @@ function home() {
     )
     .join("");
   main.innerHTML = `<section class="hero"><small>${data.date === today() ? "✓ " + t(28) : t(0)}</small><h1>${t(1)}</h1><p>${t(2)}</p>${button(t(3) + " →", "daily")}<div class="art" aria-hidden="true"><div>✳</div><div>◒</div><div>∴</div><div>+</div></div></section>
- <h2>${t(4)}</h2><div class="cards">${cards}</div><h2>${t(12)}</h2>
+ <h2>${t(4)}</h2><div class="cards">${cards}</div>${extra.cards()}<h2>${t(12)}</h2>
  <section class="stats">${[data.total ? Math.round((data.correct / data.total) * 100) + "%" : "–", data.total, data.daily].map((n, i) => `<div><strong>${n}</strong>${t(13 + i)}</div>`).join("")}</section>`;
 }
 function startPrompt() {
@@ -139,6 +148,8 @@ function exercise() {
 function render() {
   document.documentElement.lang = languages[data.lang];
   document.querySelector("footer")!.textContent = t(temporary ? 29 : 16);
+  extra.settings();
+  if (phase === "studio") return extra.draw();
   if (phase === "home") home();
   else if (phase === "end")
     main.innerHTML = `<section class="panel"><h2>${t(26)}</h2><h1>${results.reduce((a, b) => a + b, 0)} / ${results.length * 5}</h1>${results.map((r, i) => `<p>${t(8 + (daily ? i : game))} · ${r}/5</p>`).join("")}${button(t(27), "home")}</section>`;
@@ -148,6 +159,14 @@ function render() {
 main.onclick = (e) => {
   const b = (e.target as Element).closest("button");
   if (!b || b.disabled) return;
+  if (b.dataset.studio) {
+    if (phase === "studio") extra.act(b.dataset.studio);
+    else {
+      phase = "studio";
+      extra.open(b.dataset.studio);
+    }
+    return;
+  }
   if (b.dataset.cell !== undefined) return answer(Number(b.dataset.cell));
   switch (b.dataset.action) {
     case "home":

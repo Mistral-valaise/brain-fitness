@@ -26,3 +26,27 @@ with sync_playwright() as pw:
    p.reload()
    assert p.inner_text('.stats strong')=='100%'
    print(width,lang,flush=True)
+   p.click('.controls button:first-child')
+   def press(action):
+    p.click('[data-studio="'+action+'"]')
+   press('sudoku')
+   for level in range(3):
+    press('level'+str(level))
+    assert p.locator('.sudoku button').count()==81
+    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    if lang=='de':
+     press('notes')
+     press('num1')
+     assert '1' in p.inner_text('.sudoku .active')
+     press('hint')
+     assert p.inner_text('.sudoku .active').strip().isdigit()
+   press('back')
+   press('orbit')
+   for level in range(3):
+    press('level'+str(level))
+    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    if lang=='de':
+     p.keyboard.press('ArrowLeft')
+     press('tile1')
+     assert p.inner_text('[data-studio=tile1]') in ['2','4']
+   press('back')
