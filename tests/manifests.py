@@ -22,5 +22,15 @@ assert {json.loads(v)["uid"] for v in configs["bf-dashboards"].values()} == {"bf
 assert set(yaml.safe_load(configs["bf-collector"]["relay"])["service"]["pipelines"]) == {"metrics", "logs", "traces"}
 prom = yaml.safe_load(configs["bf-prometheus-server"]["prometheus.yml"])
 assert [j["job_name"] for j in prom["scrape_configs"]] == ["bf-collector"]
-assert bool(prom.get("remote_write")) == ("--mimir" in sys.argv)
+assert not prom.get("remote_write")
+assert prom["scrape_configs"][0]["static_configs"][0]["targets"] == ["bf-collector:8889"]
+sources = [
+    ds for content in configs["bf-grafana"].values()
+    if "datasources:" in content
+    for ds in yaml.safe_load(content)["datasources"]
+]
+assert sorted(ds["type"] for ds in sources) == ["loki", "prometheus", "tempo"]
+assert [(ds["uid"], ds["url"]) for ds in sources if ds.get("isDefault")] == [
+    ("prometheus", "http://bf-prometheus-server:9090")
+]
 print("Sandbox invariants passed")
