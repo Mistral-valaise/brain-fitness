@@ -1,0 +1,268 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: auto;
+  width: min(1040px, 92%);
+  background: #f7f8fc;
+  color: #192041;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+header,
+header strong,
+.stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header {
+  height: 88px;
+  font-size: 21px;
+  letter-spacing: -0.7px;
+}
+i {
+  font: 36px system-ui;
+  color: #5943dd;
+  margin-right: 8px;
+}
+select,
+button {
+  font: inherit;
+  color: inherit;
+  border: none;
+  cursor: pointer;
+}
+select,
+.panel,
+.stats {
+  border: 1px solid #e1e4ef;
+  background: white;
+  border-radius: 22px;
+}
+select {
+  font-size: 14px;
+  padding: 10px;
+}
+main {
+  outline: none;
+}
+.hero {
+  background: #292458;
+  color: white;
+  position: relative;
+  overflow: hidden;
+  padding: 44px 5%;
+  border-radius: 28px;
+}
+h1 {
+  font-size: clamp(34px, 4.6vw, 58px);
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+  margin: 14px 0;
+  max-width: 60%;
+}
+.hero p {
+  color: #dad7fb;
+}
+small {
+  display: block;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.hero small {
+  color: #adf2d4;
+}
+.primary {
+  padding: 15px 24px;
+  border-radius: 100px;
+  background: #a4f3cd;
+  color: #152f33;
+  font-weight: bold;
+  margin-top: 8px;
+}
+.art {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 31%;
+  position: absolute;
+  right: 6%;
+  top: 50%;
+  transform: translateY(-50%) rotate(12deg);
+  gap: 8px;
+  font: bold min(10vw, 112px) / 1 system-ui;
+}
+.art div {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 28%;
+  color: #292458;
+  background: #baadff;
+}
+.art div:nth-child(2) {
+  background: #ffbc95;
+  border-radius: 50%;
+}
+.art div:nth-child(3) {
+  background: #9df2d2;
+  border-radius: 50% 50% 12%;
+}
+.art div:last-child {
+  background: #ffdf80;
+}
+h2 {
+  margin: 30px 0 15px;
+  letter-spacing: -0.03em;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.card {
+  padding: 24px;
+  text-align: left;
+  border-radius: 22px;
+}
+.c0 {
+  background: #e5e0ff;
+}
+.c1 {
+  background: #d1f6eb;
+}
+.c2 {
+  background: #ffe5cb;
+}
+.symbol {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  background: #ffffffa8;
+  border-radius: 17px;
+  font-size: 34px;
+  margin-bottom: 24px;
+}
+.card strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+.stats {
+  text-align: center;
+  padding: 22px 0;
+  font-size: 14px;
+}
+.stats div {
+  width: 33%;
+  overflow-wrap: anywhere;
+}
+.stats strong {
+  display: block;
+  font-size: 26px;
+}
+footer {
+  text-align: center;
+  padding: 22px;
+  color: #565e78;
+  font-size: 14px;
+}
+.panel {
+  text-align: center;
+  padding: 24px;
+  margin: auto;
+  max-width: 580px;
+}
+.panel h1 {
+  margin: 20px auto;
+  max-width: none;
+}
+.link {
+  display: block;
+  background: none;
+  padding: 12px;
+}
+progress {
+  width: 100%;
+  accent-color: #604ae7;
+  margin-top: 12px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--size), 1fr);
+  gap: 4px;
+  max-width: min(100%, 46vh, 400px);
+  margin: 22px auto;
+}
+.grid button {
+  aspect-ratio: 1;
+  border-radius: 14%;
+  background: #ebe9fc;
+  font-size: clamp(18px, 4vw, 32px);
+  padding: 0;
+  opacity: 1;
+}
+.g2 button {
+  aspect-ratio: 1.6;
+  border-radius: 14px;
+}
+.grid .right {
+  background: #91edc3;
+}
+.grid .wrong {
+  background: #ffafa2;
+}
+button:enabled:hover {
+  filter: brightness(0.94);
+}
+:focus-visible {
+  outline: 3px solid #7562f6;
+  outline-offset: 2px;
+}
+@media (max-width: 720px) {
+  header {
+    height: 70px;
+    font-size: 18px;
+  }
+  .hero {
+    padding: 26px 20px;
+  }
+  .hero h1 {
+    font-size: clamp(24px, 6.6vw, 34px);
+    max-width: 68%;
+  }
+  .art {
+    right: 4%;
+    top: 32%;
+    width: 26%;
+    gap: 3px;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .card {
+    padding: 16px;
+  }
+  .card strong {
+    font-size: 17px;
+  }
+  .symbol {
+    float: left;
+    margin: 0 12px 0 0;
+    width: 46px;
+    height: 46px;
+  }
+  .stats {
+    font-size: 12px;
+  }
+  .panel {
+    padding: 12px;
+  }
+  .grid button {
+    font-size: 18px;
+  }
+}
