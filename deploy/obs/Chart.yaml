@@ -1,0 +1,21 @@
+apiVersion: v2
+name: brain-fitness-observed
+version: 0.3.0
+appVersion: "0.3.0"
+description: Brain Fitness with namespace-scoped demo observability
+dependencies:
+  - name: opentelemetry-collector
+    version: 0.184.3
+    repository: https://open-telemetry.github.io/opentelemetry-helm-charts
+  - name: prometheus
+    version: 31.2.0
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: loki
+    version: 22.0.1
+    repository: https://grafana-community.github.io/helm-charts
+  - name: tempo
+    version: 3.2.2
+    repository: https://grafana-community.github.io/helm-charts
+  - name: grafana
+    version: 15.0.0
+    repository: https://grafana-community.github.io/helm-charts
