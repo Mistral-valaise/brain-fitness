@@ -153,6 +153,7 @@ prometheus:
   server:
     replicaCount: 1
     automountServiceAccountToken: false
+    extraFlags: [web.enable-remote-write-receiver, enable-feature=exemplar-storage]
     retention: 24h
     retentionSize: 1GB
     securityContext:
@@ -308,8 +309,17 @@ tempo:
   tempo:
     retention: 24h
     reportingEnabled: false
+    overrides:
+      defaults:
+        metrics_generator:
+          processors: [service-graphs, span-metrics]
     metricsGenerator:
-      enabled: false
+      enabled: true
+      storage:
+        path: /var/tempo/metrics
+        remote_write:
+          - url: http://bf-prometheus-server:9090/api/v1/write
+            send_exemplars: true
     extraVolumeMounts:
     - name: tempo-data
       mountPath: /var/tempo
@@ -377,7 +387,8 @@ grafana:
     GF_ANALYTICS_REPORTING_ENABLED: 'false'
     GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
     GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
-    GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+    GF_SECURITY_COOKIE_SECURE: 'true'
+    GF_PLUGINS_PREINSTALL_SYNC: grafana-metricsdrilldown-app@3.3.0,grafana-lokiexplore-app@3.4.0,grafana-exploretraces-app@3.2.1
     GF_NEWS_NEWS_FEED_ENABLED: 'false'
   resources:
     requests:
@@ -393,18 +404,47 @@ grafana:
       apiVersion: 1
       datasources:
       - name: Prometheus
+        jsonData:
+          httpMethod: POST
+          timeInterval: 15s
+          exemplarTraceIdDestinations:
+          - {name: traceID, datasourceUid: tempo}
         uid: prometheus
         type: prometheus
         url: http://bf-prometheus-server:9090
         access: proxy
         isDefault: true
       - name: Loki
+        jsonData:
+          derivedFields:
+          - name: TraceID
+            matcherType: label
+            matcherRegex: trace_id
+            datasourceUid: tempo
+            url: '$${__value.raw}'
         uid: loki
         type: loki
         url: http://bf-loki:3100
         access: proxy
         isDefault: false
       - name: Tempo
+        jsonData:
+          serviceMap: {datasourceUid: prometheus}
+          nodeGraph: {enabled: true}
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: '-1m'
+            spanEndTimeShift: '1m'
+            customQuery: true
+            query: '{service_name=~"brain-fitness(-browser)?"} | trace_id="$${__trace.traceId}"'
+          tracesToMetrics:
+            datasourceUid: prometheus
+            spanStartTimeShift: '-5m'
+            spanEndTimeShift: '5m'
+            tags: [{key: service.name, value: service}]
+            queries:
+            - name: Request rate
+              query: 'sum(rate(traces_spanmetrics_calls_total{$${__tags}}[5m]))'
         uid: tempo
         type: tempo
         url: http://bf-tempo:3200
