@@ -1,3 +1,5 @@
+import { summary, complete, localDay } from "./progress.js";
+import { emit, preferences } from "./signals.js";
 import { studio } from "./studio.js";
 import { labels, languages } from "./lang.js";
 import { question, nextLevel } from "./game.js";
@@ -11,6 +13,7 @@ let data = {
   total: 0,
   daily: 0,
   date: "",
+  history: { days: [] as number[], best: 0, longest: 0 },
 };
 let temporary = false;
 try {
@@ -24,8 +27,19 @@ try {
       (x: number) => Number.isInteger(x) && x >= 1 && x <= 5,
     ) &&
     ["total", "daily", "correct"].every((k) => Number.isSafeInteger(saved[k]))
-  )
+  ) {
     data = saved;
+    if (
+      !Array.isArray(data.history?.days) ||
+      !data.history.days.every(Number.isSafeInteger) ||
+      !Number.isSafeInteger(data.history.best) ||
+      !Number.isSafeInteger(data.history.longest)
+    ) {
+      const last = new Date(data.date);
+      const days = Number.isFinite(last.getTime()) ? [localDay(last)] : [];
+      data.history = { days, best: 0, longest: days.length };
+    }
+  }
 } catch {
   temporary = true;
 }
@@ -62,6 +76,7 @@ const extra = studio(
     phase = "home";
     render();
   },
+  emit,
 );
 function home() {
   const cards = data.levels
@@ -75,7 +90,7 @@ function home() {
     .join("");
   main.innerHTML = `<section class="hero"><small>${data.date === today() ? "✓ " + t(28) : t(0)}</small><h1>${t(1)}</h1><p>${t(2)}</p>${button(t(3) + " →", "daily")}<div class="art" aria-hidden="true"><div>✳</div><div>◒</div><div>∴</div><div>+</div></div></section>
  <h2>${t(4)}</h2><div class="cards">${cards}</div>${extra.cards()}<h2>${t(12)}</h2>
- <section class="stats">${[data.total ? Math.round((data.correct / data.total) * 100) + "%" : "–", data.total, data.daily].map((n, i) => `<div><strong>${n}</strong>${t(13 + i)}</div>`).join("")}</section>`;
+ <section class="stats">${[data.total ? Math.round((data.correct / data.total) * 100) + "%" : "–", data.total, data.daily].map((n, i) => `<div><strong>${n}</strong>${t(13 + i)}</div>`).join("")}</section>${summary(data.history, data.lang)}${preferences(data.lang)}`;
 }
 function startPrompt() {
   q = question(game, data.levels[game]);
@@ -96,6 +111,7 @@ function answer(n: number) {
 function advance() {
   if (++round < 5) return startPrompt();
   results.push(score);
+  emit("exercise");
   data.levels[game] = nextLevel(data.levels[game], score);
   data.correct += score;
   data.total += 5;
@@ -107,6 +123,11 @@ function advance() {
   }
   if (daily) {
     data.daily++;
+    data.history = complete(
+      data.history,
+      results.reduce((a, b) => a + b, 0),
+    );
+    emit("daily");
     data.date = today();
   }
   save();
@@ -188,3 +209,5 @@ main.onclick = (e) => {
   window.scrollTo(0, 0);
 };
 render();
+
+emit("ready");
