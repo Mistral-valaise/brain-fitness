@@ -66,7 +66,7 @@ function metrics() {
     "",
   ].join("\n");
 }
-const resource = {
+const serverResource = {
   attributes: [
     { key: "service.name", value: { stringValue: "brain-fitness" } },
   ],
@@ -96,14 +96,15 @@ async function send(path, body) {
     inflight--;
   }
 }
-function record(name, ms, status) {
+function record(name, ms, status, context, client = false) {
   const end = BigInt(Date.now()) * 1000000n;
-  const traceId = randomBytes(16).toString("hex"),
-    spanId = randomBytes(8).toString("hex");
+  const traceId = context?.[1] ?? randomBytes(16).toString("hex"),
+    spanId = client ? context[2] : randomBytes(8).toString("hex");
   const error = status >= 500 || name === "error";
   const span = {
     name,
-    kind: name === "http" ? 2 : 1,
+    kind: client ? 3 : 2,
+    parentSpanId: client ? undefined : context?.[2],
     traceId,
     spanId,
     startTimeUnixNano: String(end - BigInt(Math.max(1, Math.round(ms * 1e6)))),
@@ -113,6 +114,16 @@ function record(name, ms, status) {
       { key: "http.response.status_code", value: { intValue: String(status) } },
     ],
   };
+  const resource = client
+    ? {
+        attributes: [
+          {
+            key: "service.name",
+            value: { stringValue: "brain-fitness-browser" },
+          },
+        ],
+      }
+    : serverResource;
   void send("traces", {
     resourceSpans: [{ resource, scopeSpans: [{ scope, spans: [span] }] }],
   });
@@ -132,18 +143,28 @@ http
   .createServer((req, res) => {
     if (req.url === "/healthz") return res.end("ok");
     const start = performance.now();
+    const client = req.url === "/client-span";
+    const context = /^00-([a-f0-9]{32})-([a-f0-9]{16})-01$/.exec(
+      req.headers.traceparent || "",
+    );
     let event = "http",
       duration;
     res.on("finish", () => {
       requests[Math.floor(res.statusCode / 100) + "xx"]++;
       if (budget-- > 0)
-        record(event, duration ?? performance.now() - start, res.statusCode);
+        record(
+          event,
+          event === "signal.fetch" ? duration : performance.now() - start,
+          res.statusCode,
+          event === "http" ? null : context,
+          event === "signal.fetch",
+        );
       else dropped++;
     });
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    if (req.method === "POST" && req.url === "/signal") {
+    if (req.method === "POST" && (req.url === "/signal" || client)) {
       if (
         req.headers["content-type"] !== "application/x-bf-event" ||
         !/^([1-9]|1\d)$/.test(req.headers["content-length"] || "") ||
@@ -153,6 +174,13 @@ http
       let body = "";
       req.on("data", (chunk) => (body += chunk));
       req.on("end", () => {
+        if (client) {
+          if (!context || !/^\d{1,5}$/.test(body) || Number(body) > 60000)
+            return res.writeHead(400).end();
+          duration = Number(body);
+          event = "signal.fetch";
+          return res.writeHead(204).end();
+        }
         const match = /^ready:(\d{1,5})$/.exec(body);
         if (match && Number(match[1]) <= 60000) {
           duration = Number(match[1]);
