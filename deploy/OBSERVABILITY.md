@@ -27,11 +27,11 @@ Allow extra capacity for rolling updates. These are configuration totals for six
 
 ## Access and verification
 
-Only the web app gets an edge TLS Route. A NetworkPolicy restricts other ports to the release's pods where enforced. Check existing additive policies. The admin Secret is created once and stays outside Helm. Retrieve its password in a private terminal and sign in as admin at http://localhost:3000.
+The web app and Grafana get separate public edge TLS Routes. Grafana requires login, uses secure cookies and only permits router ingress and release pods via NetworkPolicy. Keep the generated password private. A NetworkPolicy restricts other ports to the release's pods where enforced. Check existing additive policies. The admin Secret is created once and stays outside Helm. Retrieve its password in a private terminal and sign in as admin at the printed HTTPS Grafana URL.
 
 ```bash
 oc -n "$PROJECT" get secret bf-grafana-admin -o jsonpath='{.data.admin-password}' | openssl base64 -d -A
-oc -n "$PROJECT" port-forward svc/bf-grafana 3000:3000
+echo "https://$(oc -n "$PROJECT" get route bf-grafana -o jsonpath='{.spec.host}')"
 ```
 
 Open the printed app URL, reload several times and allow two scrape cycles. In **Brain Fitness · Service** check HTTP rates, p95 browser startup, errors, dropped exports, scrape health, logs and traces. Use **Brain Fitness · Opt-in events** for reported game completions. A complete daily round reports three exercises and one daily completion when consent is enabled. Counters are approximate, can be spoofed and do not measure unique players.
@@ -56,8 +56,17 @@ Game sharing is unchecked by default. Withdrawal stops future game events in tha
 
 ## Metrics storage
 
-The [Prometheus Community chart](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus) deploys the only metrics backend. Grafana uses the default datasource `prometheus` at `http://bf-prometheus-server:9090`. Remote write is disabled. Prometheus stores samples on ephemeral storage for up to 24 hours or 1 GB, whichever limit is reached first.
+The [Prometheus Community chart](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus) deploys the only metrics backend. Grafana uses the default datasource `prometheus` at `http://bf-prometheus-server:9090`. Outbound Prometheus remote write is disabled. The internal write receiver accepts Tempo-generated metrics and exemplars. Prometheus stores samples on ephemeral storage for up to 24 hours or 1 GB, whichever limit is reached first.
 
 ## Rollback and cleanup
 
 Use `helm history bf -n "$PROJECT"`, then `helm rollback bf REVISION -n "$PROJECT" --wait` and repeat smoke checks. Remove the observed release with `helm uninstall bf -n "$PROJECT"`. The separately managed bf-grafana-admin Secret remains. Delete it only when no longer needed. Removing the observed release does not uninstall the static demo.
+
+## Service graph and Drilldown
+
+After upgrading, load bf-web in a fresh tab and refresh it several times over one minute. Use the last 15 minutes in Explore. Select Tempo → Service Graph. The expected edge is brain-fitness-browser → brain-fitness. Old standalone traces cannot populate this edge. The browser sends a W3C traceparent on /signal and reports the measured client duration separately via /client-span. No raw OTLP endpoint is public.
+
+1. In Prometheus check `traces_service_graph_request_total{client="brain-fitness-browser",server="brain-fitness"}`. For an empty graph check Tempo logs for remote write failures and confirm the Prometheus receiver is enabled.
+2. In Metrics Drilldown select Prometheus. Inspect `traces_spanmetrics_latency_bucket` with exemplars in Explore to open a trace in Tempo. Ordinary bf_ counters have no exemplars.
+3. In Traces Drilldown select Tempo. Open a span and use the logs link for the trace ID or the metrics link for the service rate. Logs Drilldown uses Loki. Expand a record with trace_id and follow TraceID back to Tempo.
+4. Plugin installation requires outbound HTTPS to Grafana's plugin catalog and download hosts on startup. Inspect `oc logs deploy/bf-grafana -c grafana` for install errors. If the Route fails, check `oc describe route bf-grafana` and router namespace labels. Grafana remains password protected.
