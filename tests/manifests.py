@@ -6,7 +6,9 @@ import yaml
 docs = [d for d in yaml.safe_load_all(sys.stdin) if d]
 configs = {d["metadata"]["name"]: d["data"] for d in docs if d["kind"] == "ConfigMap"}
 assert not {d["kind"] for d in docs} & {"ClusterRole", "ClusterRoleBinding", "CustomResourceDefinition", "PersistentVolumeClaim", "Ingress"}
-assert [d["spec"]["to"]["name"] for d in docs if d["kind"] == "Route"] == ["bf-web"]
+routes = {d["spec"]["to"]["name"]: d["spec"] for d in docs if d["kind"] == "Route"}
+assert set(routes) == {"bf-web","bf-grafana"}
+assert routes["bf-grafana"]["tls"] == {"termination":"edge","insecureEdgeTerminationPolicy":"Redirect"}
 assert all(d["spec"].get("type", "ClusterIP") == "ClusterIP" for d in docs if d["kind"] == "Service")
 pods = [d["spec"]["template"]["spec"] for d in docs if d["kind"] in ("StatefulSet", "Deployment")]
 assert len(pods) == 6
@@ -34,3 +36,10 @@ assert [(ds["uid"], ds["url"]) for ds in sources if ds.get("isDefault")] == [
     ("prometheus", "http://bf-prometheus-server:9090")
 ]
 print("Sandbox invariants passed")
+ds = {d["uid"]:d["jsonData"] for d in sources}
+assert ds["tempo"]["serviceMap"]["datasourceUid"] == "prometheus"
+assert ds["tempo"]["tracesToLogsV2"]["datasourceUid"] == "loki"
+assert ds["loki"]["derivedFields"][0]["datasourceUid"] == "tempo"
+tempo = yaml.safe_load(configs["tempo"]["tempo.yaml"])
+assert set(tempo["overrides"]["defaults"]["metrics_generator"]["processors"]) == {"service-graphs","span-metrics"}
+assert tempo["metrics_generator"]["storage"]["remote_write"][0]["send_exemplars"]
