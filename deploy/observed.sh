@@ -24,7 +24,6 @@ fi
 mkdir -p "$chart/assets"
 cp dist/{index.html,style.css,app.js,game.js,studio.js,puzzles.js,lang.js,progress.js,signals.js} "$chart/assets/"
 args=()
-if [[ "${MIMIR:-false}" == true ]]; then args+=(-f "$chart/mimir.yaml"); fi
 if [[ "${GAME_EVENTS:-true}" == false ]]; then args+=(--set gameEvents=false); fi
 helm lint "$chart" "${args[@]}" >&2
 if [[ "$mode" == render ]]; then
