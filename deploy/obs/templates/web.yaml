@@ -1,0 +1,94 @@
+{{- if and (ne .Release.Name "bf") (ne .Release.Name "test-release") }}{{ fail "Use release name bf for internal DNS" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: bf-assets}
+data:
+  server.mjs: |
+{{ .Files.Get "server.mjs" | indent 4 }}
+{{- range $path, $_ := .Files.Glob "assets/*" }}
+  {{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bf-web}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bf-web}
+  template:
+    metadata:
+      labels: {app: bf-web, app.kubernetes.io/instance: bf}
+      annotations:
+        configHash: {{ printf "%s%s%v" (.Files.Get "server.mjs") ((.Files.Glob "assets/*").AsConfig) .Values.gameEvents | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: docker.io/library/node:24-alpine
+          command: ["node", "/web/server.mjs"]
+          env:
+            - name: GAME_EVENTS
+              value: {{ .Values.gameEvents | quote }}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9091}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 192Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          volumeMounts:
+            - {name: assets, mountPath: /web, readOnly: true}
+      volumes:
+        - name: assets
+          configMap: {name: bf-assets}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bf-web}
+spec:
+  selector: {app: bf-web}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    - {name: metrics, port: 9091, targetPort: metrics}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata: {name: bf-web}
+spec:
+  to: {kind: Service, name: bf-web}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: bf-private}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/instance: bf}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: bf}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: bf-public}
+spec:
+  podSelector:
+    matchLabels: {app: bf-web}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 8080, protocol: TCP}]
