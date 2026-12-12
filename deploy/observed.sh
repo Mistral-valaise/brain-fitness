@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Helm 4.3.2 restores fixed subchart UIDs despite null overrides.
+if [[ "$(helm version --template "{{.Version}}")" != v3.* ]]; then
+  echo "This OpenShift profile requires Helm 3 (tested with 3.18.6)." >&2
+  exit 2
+fi
 mode=${1:-render}
 [[ "$mode" == render || "$mode" == apply ]] || exit 2
 npm test >&2
