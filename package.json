@@ -1,0 +1,13 @@
+{
+  "name": "brain-fitness",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && cp src/*.html src/*.css dist/",
+    "test": "npm run build && node --test",
+    "deploy": "npm test && bash deploy/run.sh"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
