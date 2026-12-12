@@ -1,0 +1,171 @@
+import { labels, languages } from "./lang.js";
+import { question, nextLevel } from "./game.js";
+const main = document.querySelector("main")!;
+const select = document.querySelector("select")!;
+const key = "brain-fitness-v1";
+let data = {
+  lang: Math.max(0, languages.indexOf(navigator.language.slice(0, 2))),
+  levels: [1, 1, 1],
+  correct: 0,
+  total: 0,
+  daily: 0,
+  date: "",
+};
+let temporary = false;
+try {
+  const saved = JSON.parse(localStorage.getItem(key) || "null");
+  if (
+    saved &&
+    languages[saved.lang] &&
+    Array.isArray(saved.levels) &&
+    saved.levels.length === 3 &&
+    saved.levels.every(
+      (x: number) => Number.isInteger(x) && x >= 1 && x <= 5,
+    ) &&
+    ["total", "daily", "correct"].every((k) => Number.isSafeInteger(saved[k]))
+  )
+    data = saved;
+} catch {
+  temporary = true;
+}
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    temporary = true;
+  }
+}
+const t = (i: number) => labels[i].split("|")[data.lang];
+const today = () => new Date().toDateString();
+const button = (title: string, action: string, style = "primary") =>
+  `<button class="${style}" data-action="${action}">${title}</button>`;
+let daily = false,
+  game = 0,
+  round = 0,
+  score = 0,
+  results: number[] = [];
+let q: ReturnType<typeof question>;
+let chosen: number[] = [];
+let phase: "home" | "preview" | "play" | "feedback" | "end" = "home";
+let rotation = 0;
+select.value = languages[data.lang];
+select.onchange = () => {
+  data.lang = languages.indexOf(select.value);
+  save();
+  render();
+};
+function home() {
+  const cards = data.levels
+    .map((level, i) =>
+      button(
+        `<b class="symbol">${["⠿", "◎", "±"][i]}</b><small>${t(i + 8)} · ${t(11)} ${level}</small><strong>${t(i + 5)} ↗</strong>`,
+        String(i),
+        "card c" + i,
+      ),
+    )
+    .join("");
+  main.innerHTML = `<section class="hero"><small>${data.date === today() ? "✓ " + t(28) : t(0)}</small><h1>${t(1)}</h1><p>${t(2)}</p>${button(t(3) + " →", "daily")}<div class="art" aria-hidden="true"><div>✳</div><div>◒</div><div>∴</div><div>+</div></div></section>
+ <h2>${t(4)}</h2><div class="cards">${cards}</div><h2>${t(12)}</h2>
+ <section class="stats">${[data.total ? Math.round((data.correct / data.total) * 100) + "%" : "–", data.total, data.daily].map((n, i) => `<div><strong>${n}</strong>${t(13 + i)}</div>`).join("")}</section>`;
+}
+function startPrompt() {
+  q = question(game, data.levels[game]);
+  rotation = Math.floor(Math.random() * 8);
+  chosen = [];
+  phase = game === 0 ? "preview" : "play";
+  render();
+}
+function answer(n: number) {
+  if (phase !== "play" || chosen.includes(n)) return;
+  chosen.push(n);
+  if (!q.answers.includes(n) || chosen.length === q.answers.length) {
+    phase = "feedback";
+    if (chosen.every((x) => q.answers.includes(x))) score++;
+  }
+  render();
+}
+function advance() {
+  if (++round < 5) return startPrompt();
+  results.push(score);
+  data.levels[game] = nextLevel(data.levels[game], score);
+  data.correct += score;
+  data.total += 5;
+  if (daily && game < 2) {
+    save();
+    game++;
+    score = round = 0;
+    return startPrompt();
+  }
+  if (daily) {
+    data.daily++;
+    data.date = today();
+  }
+  save();
+  phase = "end";
+  render();
+}
+function exercise() {
+  const preview = phase === "preview",
+    done = phase === "feedback";
+  const correct = chosen.every((n) => q.answers.includes(n));
+  const tiles = q.cells
+    .map((n) => {
+      const marked = q.answers.includes(n);
+      const right = marked && (preview || done || chosen.includes(n));
+      const wrong = chosen.includes(n) && !marked;
+      const value =
+        game === 0
+          ? right
+            ? "●"
+            : wrong
+              ? "×"
+              : ""
+          : game === 1
+            ? "↑↗→↘↓↙←↖"[
+                (rotation + (marked ? (data.levels[1] < 3 ? 2 : 1) : 0)) % 8
+              ]
+            : n;
+      return `<button data-cell="${n}" ${phase !== "play" || chosen.includes(n) ? "disabled" : ""} class="${right ? "right" : wrong ? "wrong" : ""}" aria-label="${t(30)} ${n + 1} ${value}">${value}${done && right ? "✓" : ""}</button>`;
+    })
+    .join("");
+  main.innerHTML = `<section class="panel">${button("← " + t(22), "home", "link")}
+ <small>${daily ? t(31) + " " + (game + 1) + "/3 · " : ""}${t(11)} ${data.levels[game]} · ${round + 1}/5</small>
+ <progress max="5" value="${round + Number(done)}"></progress>
+ <h2>${done ? t(correct ? 24 : 25) : t(game === 0 && !preview ? 21 : 17 + game)}</h2>
+ ${game === 2 ? "<h1>" + q.prompt + "</h1>" : ""}
+ <div class="grid g${game}" style="--size:${q.size}">${tiles}</div>
+ ${preview ? button(t(20), "hide") : done ? button(t(23), "next") : game === 0 ? chosen.length + " / " + q.answers.length : ""}</section>`;
+}
+function render() {
+  document.documentElement.lang = languages[data.lang];
+  document.querySelector("footer")!.textContent = t(temporary ? 29 : 16);
+  if (phase === "home") home();
+  else if (phase === "end")
+    main.innerHTML = `<section class="panel"><h2>${t(26)}</h2><h1>${results.reduce((a, b) => a + b, 0)} / ${results.length * 5}</h1>${results.map((r, i) => `<p>${t(8 + (daily ? i : game))} · ${r}/5</p>`).join("")}${button(t(27), "home")}</section>`;
+  else exercise();
+  main.focus({ preventScroll: true });
+}
+main.onclick = (e) => {
+  const b = (e.target as Element).closest("button");
+  if (!b || b.disabled) return;
+  if (b.dataset.cell !== undefined) return answer(Number(b.dataset.cell));
+  switch (b.dataset.action) {
+    case "home":
+      phase = "home";
+      break;
+    case "hide":
+      phase = "play";
+      break;
+    case "next":
+      return advance();
+    default:
+      daily = b.dataset.action === "daily";
+      game = daily ? 0 : Number(b.dataset.action);
+      round = score = 0;
+      results = [];
+      return startPrompt();
+  }
+  render();
+  window.scrollTo(0, 0);
+};
+render();
