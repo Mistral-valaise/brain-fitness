@@ -44,3 +44,4 @@ helm upgrade --install bf "$chart" -n "$PROJECT" "${args[@]}" "${rollback[@]}" -
 url="https://$(in_project get route bf-web -o jsonpath='{.spec.host}')"
 curl --fail --silent --show-error --retry 5 --retry-all-errors "$url/" | grep -q 'name="bf-signals"'
 echo "$url"
+echo "Grafana https://$(in_project get route bf-grafana -o jsonpath='{.spec.host}')"
