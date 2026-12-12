@@ -42,3 +42,9 @@ The daily workout stays at 15 prompts. Open Free play to choose a game. Each gam
 The offline generator (Python 3.10+, scripts/generate.py) classifies puzzles by the solver needed. Easy uses naked singles, medium additionally requires hidden singles, hard needs search beyond these two techniques. These are implementation-specific ratings. The test suite independently checks uniqueness.
 
 With the local server running, install Python Playwright and its Chromium browser, then run `python3 tests/browser.py` for the four-language mobile and desktop smoke tests.
+
+## Progress and observability (v0.3)
+
+The last seven local calendar days, current streak, longest streak and best daily score out of 15 stay on the device. Repeats improve the score without increasing the streak. Yesterday's streak remains active until the end of today. Older saves only have the last completion date, so historical records cannot be reconstructed.
+
+The original static demo stays telemetry-free. The [observed OpenShift profile](deploy/OBSERVABILITY.md) adds a Node gateway, OpenTelemetry Collector, Prometheus, Loki, Tempo, Grafana and two provisioned dashboards. Optional Mimir remote write is off by default.
