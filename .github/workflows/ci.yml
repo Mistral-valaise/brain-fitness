@@ -13,3 +13,17 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: bash -n deploy/run.sh
+      - name: Validate observed and Mimir profiles
+        run: |
+          python3 -m pip install --user PyYAML==6.0.3
+          bash deploy/observed.sh render | python3 tests/manifests.py
+          OFFLINE=true MIMIR=true bash deploy/observed.sh render | python3 tests/manifests.py --mimir
+      - name: Check consent and mobile training
+        run: |
+          python3 -m pip install --user playwright==1.56.0
+          python3 -m playwright install --with-deps chromium
+          GAME_EVENTS=true WEB_ROOT=dist OTLP=http://127.0.0.1:4318 node deploy/obs/server.mjs &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          python3 tests/signals.py
+          python3 tests/browser.py
