@@ -421,4 +421,3 @@ grafana:
   dashboardsConfigMaps:
     fitness: bf-dashboards
 gameEvents: true
-
