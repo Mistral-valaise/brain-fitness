@@ -55,10 +55,10 @@ npm ci &&
   bash deploy/observed.sh render > /tmp/brain-fitness.yaml &&
   OFFLINE=true bash deploy/observed.sh apply
 oc -n "$PROJECT" get pods,route
-oc -n "$PROJECT" port-forward svc/bf-grafana 3000:3000
+oc -n "$PROJECT" get route bf-grafana
 ```
 
-Open http://localhost:3000 and follow the [Grafana login, verification and rollback guide](deploy/OBSERVABILITY.md#access-and-verification). Look for the Service and Opt-in events dashboards. Storage is ephemeral.
+Open the printed Grafana HTTPS URL and follow the [Grafana login, verification and rollback guide](deploy/OBSERVABILITY.md#access-and-verification). Look for the Service and Opt-in events dashboards. Storage is ephemeral.
 
 If the script says it requires Helm 3, update your checkout. The wrapper now passes explicit security overrides for OpenShift on Helm 4.3.1. OFFLINE only reuses downloaded charts. Run the render step online first. To deploy directly with downloads enabled, run `PROJECT="$(oc project -q)" bash deploy/observed.sh apply`.
 
