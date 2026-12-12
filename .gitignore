@@ -3,3 +3,5 @@ dist/
 .env*
 playwright-report/
 test-results/
+deploy/obs/charts/
+deploy/obs/assets/
