@@ -9,17 +9,37 @@ export function emit(
   event: "ready" | "error" | "exercise" | "daily" | "sudoku" | "orbit",
 ) {
   if (!mode || (!consent && event !== "ready" && event !== "error")) return;
+  const id = (size: number) =>
+    Array.from(crypto.getRandomValues(new Uint8Array(size)), (n) =>
+      n.toString(16).padStart(2, "0"),
+    ).join("");
+  const traceparent = "00-" + id(16) + "-" + id(8) + "-01";
+  const start = performance.now();
   void fetch("/signal", {
     method: "POST",
     body:
       event === "ready"
         ? "ready:" + Math.min(60000, Math.round(performance.now()))
         : event,
-    headers: { "Content-Type": "application/x-bf-event" },
+    headers: { traceparent, "Content-Type": "application/x-bf-event" },
     credentials: "omit",
     referrerPolicy: "no-referrer",
     keepalive: true,
-  }).catch(() => {});
+  })
+    .then((response) => {
+      if (!response.ok) return;
+      return fetch("/client-span", {
+        method: "POST",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        keepalive: true,
+        headers: { traceparent, "Content-Type": "application/x-bf-event" },
+        body: String(
+          Math.min(60000, Math.max(1, Math.round(performance.now() - start))),
+        ),
+      });
+    })
+    .catch(() => {});
 }
 export function preferences(lang: number) {
   if (mode !== "opt-in") return "";
