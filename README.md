@@ -47,4 +47,4 @@ With the local server running, install Python Playwright and its Chromium browse
 
 The last seven local calendar days, current streak, longest streak and best daily score out of 15 stay on the device. Repeats improve the score without increasing the streak. Yesterday's streak remains active until the end of today. Older saves only have the last completion date, so historical records cannot be reconstructed.
 
-The original static demo stays telemetry-free. The [observed OpenShift profile](deploy/OBSERVABILITY.md) adds a Node gateway, OpenTelemetry Collector, Prometheus, Loki, Tempo, Grafana and two provisioned dashboards. Optional Mimir remote write is off by default.
+The original static demo stays telemetry-free. The [observed OpenShift profile](deploy/OBSERVABILITY.md) adds a Node gateway, OpenTelemetry Collector, Prometheus, Loki, Tempo, Grafana and two provisioned dashboards. The prometheus-community/prometheus Helm chart provides the only metrics backend.
