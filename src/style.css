@@ -266,3 +266,243 @@ button:enabled:hover {
     font-size: 18px;
   }
 }
+.controls {
+  display: flex;
+  margin-left: auto;
+  margin-right: 10px;
+}
+.controls button {
+  font-size: 21px;
+  background: transparent;
+  padding: 6px;
+  min-width: 36px;
+  border-radius: 20px;
+}
+.controls [aria-pressed="true"] {
+  background: #d9ceff;
+  color: #282249;
+}
+.extras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.extras button {
+  border-radius: 20px;
+  background: #282459;
+  color: #fff;
+  text-align: left;
+  padding: 22px;
+  font-weight: 700;
+  font-size: 20px;
+}
+.extras button + button {
+  background: #115b55;
+}
+.extras b {
+  color: #ffd886;
+  font-size: 30px;
+  margin-right: 10px;
+}
+.studio {
+  --line: #463f74;
+  --sheet: #f1f0fa;
+  --shade: #e3defb;
+  --accent: #5d43d9;
+  max-width: 510px;
+  margin-bottom: 12px;
+}
+.studio h2 {
+  margin: 0 0 12px;
+}
+.tools,
+.digits {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+}
+.tools button,
+.digits button {
+  border-radius: 10px;
+  background: var(--sheet);
+  flex: 1;
+  padding: 12px 0;
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+}
+.digits button {
+  font-size: 18px;
+}
+.sudoku,
+.fusion {
+  margin: 12px auto;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  aspect-ratio: 1;
+  border: 2px solid var(--line);
+  overflow: hidden;
+  border-radius: 10px;
+}
+.sudoku button {
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  background: var(--sheet);
+  font-size: clamp(16px, 5vw, 25px);
+  border-right: 1px solid #9893b570;
+  border-bottom: 1px solid #9893b570;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+.sudoku button:nth-child(3n):not(:nth-child(9n)) {
+  border-right: 2px solid var(--line);
+}
+.sudoku
+  button:is(
+    :nth-child(n + 19):nth-child(-n + 27),
+    :nth-child(n + 46):nth-child(-n + 54)
+  ) {
+  border-bottom: 2px solid var(--line);
+}
+.sudoku span {
+  font: clamp(8px, 2.4vw, 13px) / 1 monospace;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  width: 3ch;
+}
+.sudoku .fixed {
+  background: var(--shade);
+  color: inherit;
+  font-weight: bold;
+}
+.studio .active {
+  background: #6046d8;
+  color: white;
+}
+.studio .error {
+  background: #ffc9c6;
+  color: #810d28;
+  text-decoration: underline;
+}
+.error.active {
+  box-shadow: inset 0 0 0 3px #6046d8;
+}
+.fusion {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  background: #201c47;
+  padding: 8px;
+  touch-action: none;
+  border-radius: 24px;
+  max-width: 390px;
+}
+.fusion button {
+  border-radius: 24%;
+  font-size: clamp(18px, 5vw, 31px);
+  color: #201c47;
+  padding: 0;
+  font-weight: 800;
+}
+.fusion .empty {
+  background: #393568;
+  color: #9c94c4;
+}
+.tone0 {
+  background: #ffbb99;
+}
+.tone1 {
+  background: #a2eed8;
+}
+.tone2 {
+  background: #c2b6ff;
+}
+.tone3 {
+  background: #ffdf80;
+}
+.tone4 {
+  background: #ff97c7;
+}
+.dark {
+  color: #f5f4ff;
+  background: #121225;
+  color-scheme: dark;
+}
+.dark :is(select, .panel, .stats) {
+  background: #20203a;
+  border-color: #393958;
+}
+.dark footer {
+  color: #c8c4de;
+}
+.dark :is(.card, .grid button) {
+  color: #192041;
+}
+.dark .studio {
+  --line: #afa4ec;
+  --sheet: #2c2b4a;
+  --shade: #404065;
+  --accent: #9bf0d1;
+}
+.dark i {
+  color: #b7aaff;
+}
+@media (max-width: 500px) {
+  header {
+    font-size: 15px;
+    letter-spacing: -0.4px;
+  }
+  header select {
+    font-size: 12px;
+    padding: 7px;
+    max-width: 85px;
+  }
+  header i {
+    font-size: 24px;
+    margin-right: 3px;
+  }
+  .controls {
+    margin-right: 2px;
+  }
+  .controls button {
+    min-width: 30px;
+    padding: 4px;
+  }
+  .extras button {
+    padding: 14px 10px;
+    font-size: 15px;
+  }
+  .extras b {
+    display: block;
+  }
+  .tools button {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card,
+  .extras button,
+  .primary {
+    transition: transform 0.18s;
+  }
+  .card:hover,
+  .extras button:hover,
+  .primary:hover {
+    transform: translateY(-2px);
+  }
+  .fusion button:not(.empty),
+  .hero {
+    animation: appear 0.18s ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0.75;
+      transform: scale(0.97);
+    }
+  }
+}
+.fusion,
+.sudoku {
+  grid-auto-rows: 1fr;
+}
