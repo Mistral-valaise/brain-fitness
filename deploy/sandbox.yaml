@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: brain-fitness
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: brain-fitness}
+  template:
+    metadata:
+      labels: {app: brain-fitness}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: docker.io/nginxinc/nginx-unprivileged:stable-alpine
+          ports:
+            - {name: http, containerPort: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 250m, memory: 96Mi}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            initialDelaySeconds: 10
+          volumeMounts:
+            - {name: web, mountPath: /usr/share/nginx/html, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: web
+          configMap: {name: brain-fitness-web}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: brain-fitness
+spec:
+  selector: {app: brain-fitness}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: brain-fitness
+spec:
+  to: {kind: Service, name: brain-fitness}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
