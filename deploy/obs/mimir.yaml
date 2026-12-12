@@ -1,0 +1,25 @@
+# Optional second destination. Install metrics-mimir-gateway separately.
+prometheus:
+  server:
+    remoteWrite:
+      - url: http://metrics-mimir-gateway.monitoring.svc/api/v1/push
+        headers:
+          X-Scope-OrgID: brain-fitness
+        write_relabel_configs:
+          - source_labels: [__name__]
+            regex: bf_.+
+            action: keep
+grafana:
+  datasources:
+    mimir.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Mimir
+          uid: mimir
+          type: prometheus
+          access: proxy
+          url: http://metrics-mimir-gateway.monitoring.svc/prometheus
+          jsonData:
+            httpHeaderName1: X-Scope-OrgID
+          secureJsonData:
+            httpHeaderValue1: brain-fitness
