@@ -52,7 +52,7 @@ with sync_playwright() as pw:
     a.click("[data-lab=start]")
     a.click("[data-lab=dim]")
     assert "quiet" in a.get_attribute("body", "class")
-    a.wait_for_function("audioPhases.length >= 3")
+    a.wait_for_function("() => audioPhases.length >= 3")
     assert a.evaluate("audioPhases.slice(0,3)") == ["air", "tone", "air"]
     a.click("[data-lab=pause]")
     assert a.evaluate("releases") == 1
