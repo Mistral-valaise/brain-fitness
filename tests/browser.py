@@ -9,6 +9,10 @@ with sync_playwright() as pw:
    p.select_option('select',lang)
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
    p.click('[data-action=daily]')
+   assert p.inner_text('#tools time')
+   p.click('#tools button')
+   assert p.inner_text('dialog p')
+   p.keyboard.press('Escape')
    for i in range(15):
     if i<5:
      cells=p.locator('.right').evaluate_all('els=>els.map(e=>e.dataset.cell)')
@@ -82,4 +86,5 @@ with sync_playwright() as pw:
     for _ in range(3):lab('warm')
    for _ in range(10):lab('a0')
    assert '/ 10' in p.inner_text('[role=status]')
+   assert p.evaluate('k=>localStorage.getItem(k)',f'bf-best-{mode}-3') is not None
    lab('back')

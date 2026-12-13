@@ -94,3 +94,20 @@ python3 tests/slo.py < /tmp/brain-fitness.yaml
 ```
 
 In Tempo search for `{ resource.service.name = "brain-fitness" && span.http.route = "/signal" }`. HTTP spans include bounded route and method, response status, event kind and app version. Static GETs include body bytes. The ready signal includes browser startup milliseconds. Unknown paths map to unmatched. Trace IDs and span IDs link to Loki. No per-user, answer, breathing configuration or game score labels are recorded.
+
+## Training room operations
+
+The observed web pod serves both solo play and POST /room. Use the bf-web HTTPS Route. The plain NGINX deployment cannot host a room. Setting GAME_EVENTS=false disables optional game reporting and leaves room play available.
+
+Room state belongs to a single Node process. The web Deployment uses Recreate to avoid splitting one room over two live processes. Schedule upgrades and rollbacks between rounds. Both operations interrupt the web route and discard active rooms. A Prometheus PVC only preserves metrics. Before an upgrade tell participants to finish, then refresh browsers after the rollout. Never increase replicas without shared room state.
+
+```bash
+oc -n "$PROJECT" rollout status deployment/bf-web
+url="https://$(oc -n "$PROJECT" get route bf-web -o jsonpath='{.spec.host}')"
+curl -fsS "$url/healthz"
+curl -fsS "$url/" | grep 'name="bf-rooms"'
+```
+
+1. On two devices use the same Route. Create a room, join via the private invitation, start mental math and compare the first question. Complete a stage on both, inspect standings and leave. Never put an active link in a ticket.
+2. If a link opens the solo page, check the origin, the bf-rooms tag and whether the share tool retained the URL fragment. If the room expired, check pod restart counts, age, replica count and deployment history. A hidden tab can miss presence updates.
+3. Room POSTs bypass the request instrumentation so private state is excluded from logs and spans. The web SLO and startup dashboard do not establish multiplayer health. Run the two-player smoke check even when Grafana looks healthy. See OPS-03 in the [task ledger](../docs/specs/TASKS.md).

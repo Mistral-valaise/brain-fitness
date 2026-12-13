@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc && cp src/*.html src/*.css dist/",
+    "rooms": "npm run build && WEB_ROOT=dist TELEMETRY=off node deploy/obs/server.mjs",
     "test": "npm run build && node --test",
     "deploy": "npm test && bash deploy/run.sh"
   },

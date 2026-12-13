@@ -1,3 +1,5 @@
+import { rooms } from "./room.js";
+import { guide } from "./guide.js";
 import { lab } from "./lab.js";
 import { icon, flower } from "./icons.js";
 import { summary, complete, localDay } from "./progress.js";
@@ -64,8 +66,15 @@ let daily = false,
   results: number[] = [];
 let q: ReturnType<typeof question>;
 let chosen: number[] = [];
-let phase: "lab" | "studio" | "home" | "preview" | "play" | "feedback" | "end" =
-  "home";
+let phase:
+  | "room"
+  | "lab"
+  | "studio"
+  | "home"
+  | "preview"
+  | "play"
+  | "feedback"
+  | "end" = "home";
 let rotation = 0;
 select.value = languages[data.lang];
 select.onchange = () => {
@@ -73,6 +82,33 @@ select.onchange = () => {
   save();
   render();
 };
+const tools = guide(
+  () => data.lang,
+  () => {
+    if (phase === "room") {
+      group.close();
+      phase = "home";
+      render();
+    } else if (phase === "lab") activities.act("back");
+    else if (phase === "studio") extra.act("back");
+    else {
+      phase = "home";
+      render();
+    }
+    window.scrollTo(0, 0);
+  },
+);
+const group = rooms(
+  main,
+  () => data.lang,
+  (topic) => {
+    tools.show(topic);
+    document.querySelector("footer")!.textContent =
+      "Im Raum sehen alle deinen Spitznamen und Punktestand. Der Raum endet nach einer Stunde.|Everyone in the room sees your nickname and score. Rooms expire after one hour.|Les joueurs voient ton pseudo et ton score. La salle expire après une heure.|Todos en la sala ven tu apodo y puntuación. La sala caduca en una hora.".split(
+        "|",
+      )[data.lang];
+  },
+);
 const extra = studio(
   main,
   () => data.lang,
@@ -81,6 +117,7 @@ const extra = studio(
     render();
   },
   emit,
+  tools,
 );
 document.querySelector("header i")!.innerHTML = flower;
 const activities = lab(
@@ -91,8 +128,15 @@ const activities = lab(
     render();
   },
   extra.beep,
+  extra.sound,
   () => emit("exercise"),
+  tools,
 );
+extra.onSound(() => {
+  if (!activities.breathing()) return false;
+  activities.syncAudio();
+  return true;
+});
 const names = (i: number) =>
   i < 3
     ? t(i + 8)
@@ -120,7 +164,7 @@ function home() {
     )
     .join("");
   main.innerHTML = `<section class="hero"><small>${data.date === today() ? "✓ " + t(28) : t(0)}</small><h1>${t(1)}</h1><p>${t(2)}</p>${button(t(3) + " →", "daily")}<div class="bloom">${flower}</div></section>
- ${activities.cards()}<h2>${t(4)}</h2><div class="cards">${cards}</div>${extra.cards()}<h2>${t(12)}</h2>
+ ${activities.cards()}${group.card()}<h2>${t(4)}</h2><div class="cards">${cards}</div>${extra.cards()}<h2>${t(12)}</h2>
  <section class="stats">${[data.total ? Math.round((data.correct / data.total) * 100) + "%" : "–", data.total, data.daily].map((n, i) => `<div><strong>${n}</strong>${t(13 + i)}</div>`).join("")}</section>${summary(data.history, data.lang)}${preferences(data.lang)}`;
 }
 function startPrompt() {
@@ -135,6 +179,7 @@ function answer(n: number) {
   chosen.push(n);
   if (!q.answers.includes(n) || chosen.length === q.answers.length) {
     phase = "feedback";
+    if (round === 4 && (!daily || game === 2)) tools.finish();
     if (chosen.every((x) => q.answers.includes(x))) score++;
   }
   render();
@@ -211,6 +256,17 @@ function render() {
   document.documentElement.lang = languages[data.lang];
   document.querySelector("footer")!.textContent = t(temporary ? 29 : 16);
   extra.settings();
+  if (phase === "room") return group.draw();
+  tools.show(
+    phase === "home"
+      ? -1
+      : phase === "lab"
+        ? activities.topic()
+        : phase === "studio"
+          ? extra.topic()
+          : game,
+  );
+  if (phase === "end") tools.finish();
   if (phase === "lab") return activities.draw();
   if (phase === "studio") return extra.draw();
   if (phase === "home") home();
@@ -222,14 +278,28 @@ function render() {
 main.onclick = (e) => {
   const b = (e.target as Element).closest("button");
   if (!b || b.disabled) return;
+  if (b.dataset.room) {
+    if (b.dataset.room === "exit") {
+      group.close();
+      phase = "home";
+      render();
+      return;
+    }
+    phase = "room";
+    void group.act(b.dataset.room);
+    return;
+  }
   if (b.dataset.lab) {
     phase = "lab";
+    if (b.dataset.lab.startsWith("open"))
+      tools.show([9, 5, 6][Number(b.dataset.lab.slice(-1))]);
     return activities.act(b.dataset.lab);
   }
   if (b.dataset.studio) {
     if (phase === "studio") extra.act(b.dataset.studio);
     else {
       phase = "studio";
+      tools.show(b.dataset.studio === "orbit" ? 7 : 8);
       extra.open(b.dataset.studio);
     }
     return;
@@ -249,11 +319,16 @@ main.onclick = (e) => {
       game = daily ? 0 : Number(b.dataset.action);
       round = score = 0;
       results = [];
+      tools.start();
+      window.scrollTo(0, 0);
       return startPrompt();
   }
   render();
   window.scrollTo(0, 0);
 };
 render();
-
+if (group.invited) {
+  phase = "room";
+  group.act("open");
+}
 emit("ready");

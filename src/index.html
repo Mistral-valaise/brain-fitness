@@ -9,7 +9,8 @@
   </head>
   <body>
     <header>
-      <strong><i>✳</i> Brain Fitness</strong
+      <button id="brand">
+        <strong><i>✳</i> Brain Fitness</strong></button
       ><select aria-label="Language">
         <option value="de">Deutsch</option>
         <option value="en">English</option>
@@ -17,6 +18,40 @@
         <option value="es">Español</option>
       </select>
     </header>
+    <div id="tools" hidden><time></time><button></button></div>
+    <dialog aria-labelledby="helpTitle">
+      <h2 id="helpTitle"></h2>
+      <svg
+        hidden
+        aria-hidden="true"
+        viewBox="0 0 270 85"
+        width="100%"
+        class="example"
+      >
+        <path
+          d="M43 32 V24 Q43 12 56 12 H214 Q227 12 227 24 V32"
+          fill="none"
+          stroke="#9584ee"
+          stroke-width="3"
+        />
+        <rect x="18" y="27" width="50" height="50" rx="14" fill="#a4f3cd" />
+        <rect x="110" y="27" width="50" height="50" rx="14" fill="#e5e0ff" />
+        <rect x="202" y="27" width="50" height="50" rx="14" fill="#a4f3cd" />
+        <g text-anchor="middle" fill="#192041" font-size="24" font-weight="700">
+          <text x="43" y="60">A</text>
+          <text x="135" y="60">B</text>
+          <text x="227" y="60">A</text>
+        </g>
+        <path
+          d="M78 52h19l-6-6m6 6-6 6m79-6h19l-6-6m6 6-6 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+      </svg>
+      <p></p>
+      <button class="primary"></button>
+    </dialog>
     <main tabindex="-1"></main>
     <footer></footer>
     <script type="module" src="app.js"></script>

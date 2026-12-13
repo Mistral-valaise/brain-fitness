@@ -3,6 +3,8 @@ apiVersion: v1
 kind: ConfigMap
 metadata: {name: bf-assets}
 data:
+  rooms.mjs: |
+{{ .Files.Get "rooms.mjs" | indent 4 }}
   server.mjs: |
 {{ .Files.Get "server.mjs" | indent 4 }}
 {{- range $path, $_ := .Files.Glob "assets/*" }}
@@ -15,13 +17,14 @@ kind: Deployment
 metadata: {name: bf-web}
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: bf-web}
   template:
     metadata:
       labels: {app: bf-web, app.kubernetes.io/instance: bf}
       annotations:
-        configHash: {{ printf "%s%s%v" (.Files.Get "server.mjs") ((.Files.Glob "assets/*").AsConfig) .Values.gameEvents | sha256sum | quote }}
+        configHash: {{ printf "%s%s%s%v" (.Files.Get "rooms.mjs") (.Files.Get "server.mjs") ((.Files.Glob "assets/*").AsConfig) .Values.gameEvents | sha256sum | quote }}
     spec:
       automountServiceAccountToken: false
       securityContext:

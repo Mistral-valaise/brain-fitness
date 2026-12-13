@@ -22,6 +22,7 @@ export function studio(
   language: () => number,
   exit: () => void,
   onWin: (event: "orbit" | "sudoku") => void,
+  tools: { start(): void; finish(): void; reset(): void },
 ) {
   const tr = (s: string) => s.split("|")[language()];
   const levels = () =>
@@ -95,6 +96,7 @@ export function studio(
       icon(prefs.sound ? "sound" : "mute") +
       "</button>";
   }
+  let soundChange = () => false;
   controls.onclick = (e) => {
     const b = (e.target as Element).closest("button");
     if (!b) return;
@@ -102,7 +104,7 @@ export function studio(
     else prefs.sound = !prefs.sound;
     save("bf-prefs", prefs);
     settings();
-    beep();
+    if (!soundChange()) beep();
   };
   settings();
   const isSudoku = () => kind === "sudoku";
@@ -134,6 +136,8 @@ export function studio(
       state.board[empty[Math.floor(Math.random() * empty.length)]] = value;
   }
   function choose() {
+    tools.start();
+    if (won() || stuck()) tools.finish();
     if (!isSudoku() && state.pending) {
       spawn(state.pending);
       state.pending = 0;
@@ -151,6 +155,7 @@ export function studio(
     changed();
   }
   function changed() {
+    if (won() || stuck()) tools.finish();
     if (won()) onWin(isSudoku() ? "sudoku" : "orbit");
     save(key(), state);
     draw();
@@ -296,6 +301,7 @@ export function studio(
   }
   window.addEventListener("keydown", (e) => {
     if (
+      document.querySelector("dialog[open]") ||
       !kind ||
       level < 0 ||
       e.target instanceof HTMLSelectElement ||
@@ -334,6 +340,11 @@ export function studio(
       move(Math.abs(x) > Math.abs(y) ? (x < 0 ? 0 : 2) : y < 0 ? 1 : 3);
   });
   return {
+    sound: () => prefs.sound,
+    onSound(fn: () => boolean) {
+      soundChange = fn;
+    },
+    topic: () => (isSudoku() ? 8 : 7),
     settings,
     beep,
     draw,

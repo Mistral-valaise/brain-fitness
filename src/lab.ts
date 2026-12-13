@@ -1,3 +1,4 @@
+import { breathGuide } from "./breath.js";
 import { icon } from "./icons.js";
 const presets = [
   [4, 7, 8, 0, 4],
@@ -10,8 +11,15 @@ const labels = [
   "Pause|Rest|Pause|Descansa",
   "Runden|Cycles|Cycles|Ciclos",
 ];
-const ink = ["#ff737c", "#72acff", "#53dcb5", "#ffc966", "#db9aff", "#ff9858"];
-const colors = [
+export const ink = [
+  "#ff737c",
+  "#72acff",
+  "#53dcb5",
+  "#ffc966",
+  "#db9aff",
+  "#ff9858",
+];
+export const colors = [
   "Rot|Red|Rouge|Rojo",
   "Blau|Blue|Bleu|Azul",
   "Grün|Green|Vert|Verde",
@@ -43,7 +51,9 @@ export function lab(
   language: () => number,
   exit: () => void,
   cue: () => void,
+  sound: () => boolean,
   report: () => void,
+  tools: { start(): void; finish(): void; reset(): void },
 ) {
   const tr = (s: string) => s.split("|")[language()];
   const title = () => [
@@ -75,7 +85,17 @@ export function lab(
     round = 0,
     feedback = "",
     target = 0;
+  const breath = breathGuide(sound);
+  const syncAudio = () => {
+    if (!running || mode || paused) return;
+    const state = breathing(
+      values,
+      (elapsed + performance.now() - start) / 1000,
+    );
+    if (state) breath.play(state.phase, state.left);
+  };
   const stop = () => {
+    breath.release();
     clearInterval(timer);
     running = paused = false;
     elapsed = 0;
@@ -90,12 +110,11 @@ export function lab(
       stop();
       feedback = tr("Geschafft!|Complete!|Terminé !|¡Completado!");
       draw();
-      cue();
       return;
     }
     if (phase !== state.phase) {
       phase = state.phase;
-      cue();
+      syncAudio();
     }
     root.querySelector(".breathText")!.textContent = tr(labels[state.phase]);
     root.querySelector(".remaining")!.textContent = state.left + " s";
@@ -104,9 +123,13 @@ export function lab(
     root.querySelector<HTMLElement>(".pulse")!.style.transform =
       "scale(" + (0.53 + 0.47 * state.scale) + ")";
   }
+  const dimLabel = () =>
+    document.body.classList.contains("quiet")
+      ? tr("Aufhellen|Brighten|Éclaircir|Aclarar")
+      : tr("Abdunkeln|Dim screen|Tamiser|Atenuar");
   function breathe() {
     if (running)
-      return `<small class="cycle"></small><div class="orb"><div class="pulse"></div><div><strong class="breathText" aria-live="polite"></strong><b class="remaining"></b></div></div>
+      return `<div class="night">${button("dim", dimLabel(), "secondary")}</div><small class="cycle"></small><div class="orb"><div class="pulse"></div><div><strong class="breathText" aria-live="polite"></strong><b class="remaining"></b></div></div>
  ${button("pause", paused ? tr("Weiter|Resume|Reprendre|Continuar") : tr("Pause|Pause|Pause|Pausa"))}${button("stop", tr("Beenden|End|Terminer|Finalizar"), "link")}`;
     return `<div class="tools">${button("preset0", "4 · 7 · 8")}${button("preset1", "Box · 4 × 4")}</div>
  <p>${tr("Dauer in Sekunden|Duration in seconds|Durée en secondes|Duración en segundos")}</p>
@@ -126,10 +149,28 @@ export function lab(
       word = rand(5) < level + 1 ? (target + 1 + rand(n - 1)) % n : target;
     }
   }
+  const bestKey = () => "bf-best-" + mode + "-" + level;
+  const bests = new Map<string, number>();
+  function best() {
+    const key = bestKey();
+    if (bests.has(key)) return bests.get(key)!;
+    try {
+      const n = Number(localStorage.getItem(key) ?? -1);
+      if (Number.isInteger(n) && n >= 0 && n <= 10) return n;
+    } catch {}
+    return -1;
+  }
+  function record() {
+    const n = Math.max(best(), score);
+    bests.set(bestKey(), n);
+    try {
+      localStorage.setItem(bestKey(), String(n));
+    } catch {}
+  }
   function challenge() {
     if (!running)
       return `<p>${mode === 1 ? tr("Ist der Buchstabe derselbe wie N Schritte zuvor?|Does the letter match the one N steps back?|Même lettre qu’il y a N étapes ?|¿Es la misma letra que hace N pasos?") : tr("Wähle die Schriftfarbe, nicht das Wort.|Pick the ink color, ignoring the word.|Choisis la couleur de l’encre, ignore le mot.|Elige el color de la tinta, ignora la palabra.")}</p>
- <div class="tools">${[1, 2, 3].map((n) => button("level" + n, mode === 1 ? n + "-back" : tr("Stufe|Level|Niveau|Nivel") + " " + n, n === level ? "active" : "")).join("")}</div>${button("start", tr("Starten|Start|Démarrer|Empezar"))}`;
+ <div class="tools">${[1, 2, 3].map((n) => button("level" + n, mode === 1 ? n + "-back" : tr("Stufe|Level|Niveau|Nivel") + " " + n, n === level ? "active" : "")).join("")}</div>${best() >= 0 ? `<p>${tr("Rekord|Personal best|Record|Récord")} · ${best()}/10</p>` : ""}${button("start", tr("Starten|Start|Démarrer|Empezar"))}`;
     const warm = mode === 1 && history.length < level;
     return `<small>${warm ? tr("Merken|Remember|Mémorise|Memoriza") + " " + (history.length + 1) + "/" + level : round + 1 + " / 10"}</small>
  <div class="stimulus" style="color:${mode === 1 ? "white" : ink[target]}">${mode === 1 ? "BKMRHTXS"[current] : tr(colors[word])}</div>
@@ -156,6 +197,11 @@ export function lab(
   }
   function act(key: string) {
     const n = Number(key.slice(-1));
+    if (key === "dim") {
+      document.body.classList.toggle("quiet");
+      root.querySelector(".night button")!.textContent = dimLabel();
+      return;
+    }
     if (key === "back") {
       stop();
       exit();
@@ -168,16 +214,22 @@ export function lab(
       level = 1;
       window.scrollTo(0, 0);
     } else if (key.startsWith("preset")) values = [...presets[n]];
-    else if (key.startsWith("level")) level = n;
-    else if (key === "start") {
+    else if (key.startsWith("level")) {
+      level = n;
+      feedback = "";
+      tools.reset();
+    } else if (key === "start") {
       if ([...root.querySelectorAll("input")].some((i) => !i.reportValidity()))
         return;
       feedback = "";
       running = true;
       history = [];
       score = round = 0;
-      if (mode) prompt();
-      else {
+      if (mode) {
+        tools.start();
+        prompt();
+      } else {
+        void breath.awake();
         start = performance.now();
         timer = window.setInterval(tick, 100);
       }
@@ -186,6 +238,11 @@ export function lab(
       if (!paused) elapsed += performance.now() - start;
       start = performance.now();
       paused = !paused;
+      if (paused) breath.release();
+      else {
+        phase = -1;
+        void breath.awake();
+      }
     } else if (running && mode) {
       if (key !== "warm") {
         const ok = n === target;
@@ -194,6 +251,8 @@ export function lab(
         if (round === 10) {
           running = false;
           feedback = score + " / 10";
+          record();
+          tools.finish();
           report();
         }
       }
@@ -206,5 +265,12 @@ export function lab(
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && !mode && running && !paused) act("pause");
   });
-  return { draw, act, cards };
+  return {
+    draw,
+    act,
+    cards,
+    syncAudio,
+    breathing: () => mode === 0 && running,
+    topic: () => [9, 5, 6][mode],
+  };
 }

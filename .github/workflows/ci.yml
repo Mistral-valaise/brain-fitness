@@ -38,4 +38,5 @@ jobs:
           pid=$!
           trap 'kill "$pid"' EXIT
           python3 tests/signals.py
+          python3 tests/rooms.py
           python3 tests/browser.py
