@@ -1,0 +1,36 @@
+rule_files: [recording_rules.yml, alerting_rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'bf_web_requests_total{outcome="good"}'
+        values: '0+199x70'
+      - series: 'bf_web_requests_total{outcome="bad"}'
+        values: '0+1x70'
+      - series: 'bf_ready_seconds_count'
+        values: '0+20x70'
+      - series: 'bf_ready_seconds_bucket{le="2.5"}'
+        values: '0+19x70'
+    promql_expr_test:
+      - expr: bf:good_ratio_28d
+        eval_time: 65m
+        exp_samples:
+          - {labels: 'bf:good_ratio_28d{slo="web"}', value: 0.995}
+          - {labels: 'bf:good_ratio_28d{slo="ready"}', value: 0.95}
+      - expr: bf:budget_remaining_28d
+        eval_time: 65m
+        exp_samples:
+          - {labels: 'bf:budget_remaining_28d{slo="web"}', value: 0}
+          - {labels: 'bf:budget_remaining_28d{slo="ready"}', value: 0}
+  - interval: 1m
+    input_series:
+      - series: 'bf_web_requests_total{outcome="good"}'
+        values: '0+90x70'
+      - series: 'bf_web_requests_total{outcome="bad"}'
+        values: '0+10x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: BrainFitnessFastBurn
+        exp_alerts:
+          - exp_labels: {severity: warning, slo: web}
+            exp_annotations: {summary: Both short and long windows exceed 14 times the allowed error rate.}

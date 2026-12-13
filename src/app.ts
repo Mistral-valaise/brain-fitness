@@ -1,3 +1,5 @@
+import { lab } from "./lab.js";
+import { icon, flower } from "./icons.js";
 import { summary, complete, localDay } from "./progress.js";
 import { emit, preferences } from "./signals.js";
 import { studio } from "./studio.js";
@@ -62,7 +64,8 @@ let daily = false,
   results: number[] = [];
 let q: ReturnType<typeof question>;
 let chosen: number[] = [];
-let phase: "studio" | "home" | "preview" | "play" | "feedback" | "end" = "home";
+let phase: "lab" | "studio" | "home" | "preview" | "play" | "feedback" | "end" =
+  "home";
 let rotation = 0;
 select.value = languages[data.lang];
 select.onchange = () => {
@@ -78,6 +81,17 @@ const extra = studio(
     render();
   },
   emit,
+);
+document.querySelector("header i")!.innerHTML = flower;
+const activities = lab(
+  main,
+  () => data.lang,
+  () => {
+    phase = "home";
+    render();
+  },
+  extra.beep,
+  () => emit("exercise"),
 );
 const names = (i: number) =>
   i < 3
@@ -98,15 +112,15 @@ function home() {
   const cards = data.levels
     .map(
       (level, i) =>
-        `<div class="practice">${button(
-          `<b class="symbol">${["⠿", "◎", "±", "⋯", "?"][i]}</b><small>${names(i)} · ${t(11)} ${level}</small><strong>${i < 3 ? t(i + 5) : names(i)} ↗</strong>`,
+        `<div class="practice c${i % 3}">${button(
+          `<b class="symbol">${icon(["memory", "focus", "math", "series", "missing"][i])}</b><span><small>${i < 3 ? names(i) : t(10)}</small><strong>${i < 3 ? t(i + 5) : names(i)}</strong></span>`,
           String(i),
           "card c" + (i % 3),
         )}<label>${t(11)} <select aria-label="${names(i)} · ${t(11)}" data-level="${i}">${Array.from({ length: 10 }, (_, k) => `<option ${level === k + 1 ? "selected" : ""}>${k + 1}</option>`).join("")}</select></label></div>`,
     )
     .join("");
-  main.innerHTML = `<section class="hero"><small>${data.date === today() ? "✓ " + t(28) : t(0)}</small><h1>${t(1)}</h1><p>${t(2)}</p>${button(t(3) + " →", "daily")}<div class="art" aria-hidden="true"><div>✳</div><div>◒</div><div>∴</div><div>+</div></div></section>
- <h2>${t(4)}</h2><div class="cards">${cards}</div>${extra.cards()}<h2>${t(12)}</h2>
+  main.innerHTML = `<section class="hero"><small>${data.date === today() ? "✓ " + t(28) : t(0)}</small><h1>${t(1)}</h1><p>${t(2)}</p>${button(t(3) + " →", "daily")}<div class="bloom">${flower}</div></section>
+ ${activities.cards()}<h2>${t(4)}</h2><div class="cards">${cards}</div>${extra.cards()}<h2>${t(12)}</h2>
  <section class="stats">${[data.total ? Math.round((data.correct / data.total) * 100) + "%" : "–", data.total, data.daily].map((n, i) => `<div><strong>${n}</strong>${t(13 + i)}</div>`).join("")}</section>${summary(data.history, data.lang)}${preferences(data.lang)}`;
 }
 function startPrompt() {
@@ -197,6 +211,7 @@ function render() {
   document.documentElement.lang = languages[data.lang];
   document.querySelector("footer")!.textContent = t(temporary ? 29 : 16);
   extra.settings();
+  if (phase === "lab") return activities.draw();
   if (phase === "studio") return extra.draw();
   if (phase === "home") home();
   else if (phase === "end")
@@ -207,6 +222,10 @@ function render() {
 main.onclick = (e) => {
   const b = (e.target as Element).closest("button");
   if (!b || b.disabled) return;
+  if (b.dataset.lab) {
+    phase = "lab";
+    return activities.act(b.dataset.lab);
+  }
   if (b.dataset.studio) {
     if (phase === "studio") extra.act(b.dataset.studio);
     else {

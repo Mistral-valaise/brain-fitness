@@ -23,7 +23,7 @@ The render step downloads exact versions from Chart.lock using temporary Helm re
 | CPU | 825m | 2750m |
 | RAM | 1216 MiB | 2496 MiB |
 
-Allow extra capacity for rolling updates. These are configuration totals for six pods, not measured usage. There are no PVCs, cluster roles or operators. Expect telemetry loss on pod replacement. Local storage is disposable and configured for about 24 hours of retention. Loki uses a single-process ring. Do not scale this configuration horizontally. Keep web assets below the ConfigMap limit. For production pin every image by digest, add authenticated ingress controls, durable storage and load tests.
+Allow extra capacity for rolling updates. These are configuration totals for six pods, not measured usage. By default there are no PVCs, cluster roles or operators. Expect telemetry loss on pod replacement. Loki and Tempo use disposable storage with 24-hour retention. Loki uses a single-process ring. Do not scale this configuration horizontally. Keep web assets below the ConfigMap limit. For production pin every image by digest, add authenticated ingress controls, durable storage and load tests.
 
 ## Access and verification
 
@@ -56,7 +56,7 @@ Game sharing is unchecked by default. Withdrawal stops future game events in tha
 
 ## Metrics storage
 
-The [Prometheus Community chart](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus) deploys the only metrics backend. Grafana uses the default datasource `prometheus` at `http://bf-prometheus-server:9090`. Outbound Prometheus remote write is disabled. The internal write receiver accepts Tempo-generated metrics and exemplars. Prometheus stores samples on ephemeral storage for up to 24 hours or 1 GB, whichever limit is reached first.
+The [Prometheus Community chart](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus) deploys the only metrics backend. Grafana uses the default datasource `prometheus` at `http://bf-prometheus-server:9090`. Outbound Prometheus remote write is disabled. The internal write receiver accepts Tempo-generated metrics and exemplars. Prometheus stores samples on ephemeral storage for up to 30 days or 1 GB, whichever limit is reached first.
 
 ## Rollback and cleanup
 
@@ -70,3 +70,27 @@ After upgrading, load bf-web in a fresh tab and refresh it several times over on
 2. In Metrics Drilldown select Prometheus. Inspect `traces_spanmetrics_latency_bucket` with exemplars in Explore to open a trace in Tempo. Ordinary bf_ counters have no exemplars.
 3. In Traces Drilldown select Tempo. Open a span and use the logs link for the trace ID or the metrics link for the service rate. Logs Drilldown uses Loki. Expand a record with trace_id and follow TraceID back to Tempo.
 4. Plugin installation requires outbound HTTPS to Grafana's plugin catalog and download hosts on startup. Inspect `oc logs deploy/bf-grafana -c grafana` for install errors. If the Route fails, check `oc describe route bf-grafana` and router namespace labels. Grafana remains password protected.
+
+## 28-day service objectives
+
+Open **Brain Fitness · SLOs**. Ratios use the sum of counter increases over the last 28 days, including resets, and show no value for idle windows. The remaining budget is 1 − (1 − observed ratio) / (1 − target). Negative values indicate overspend.
+
+| Objective | Good events | Eligible events |
+|---|---|---|
+| Web success ≥ 99.5% | HTTP status below 400 | Completed GET and HEAD responses at Node, including 404s, excluding health probes |
+| Browser ready ≥ 95% | Initial render reported within 2.5 seconds | Valid browser ready reports |
+
+This measures observed responses and startup reports. Requests blocked upstream, a complete outage and browsers that never send a report are blind spots. Use external probing for end-to-end availability. The dashboard estimates data coverage from the 15-second scrape schedule. Treat an incomplete window as provisional. Grafana displays recorded results over the selected time range.
+
+Prometheus evaluates BrainFitnessFastBurn when both 5-minute and 1-hour windows exceed 14× normal consumption for two minutes. BrainFitnessTelemetryMissing catches a missing web counter. Check the Prometheus Alerts page. This sandbox does not send notifications.
+
+The default demo uses ephemeral storage. For a longer observation period, use a project with a default storage class and 10 GiB of free PVC quota. Set `PERSIST_METRICS=true` on **every** render and apply for that installation. This switches Prometheus to a 10 GiB claim with an 8 GB retention cap. A switch of storage does not migrate samples. Plan for data loss when switching back or uninstalling. Size-based eviction may shorten history before 30 days.
+
+Validate both target boundaries and a simulated burn with Prometheus promtool on PATH and PyYAML installed.
+
+```bash
+bash deploy/observed.sh render > /tmp/brain-fitness.yaml
+python3 tests/slo.py < /tmp/brain-fitness.yaml
+```
+
+In Tempo search for `{ resource.service.name = "brain-fitness" && span.http.route = "/signal" }`. HTTP spans include bounded route and method, response status, event kind and app version. Static GETs include body bytes. The ready signal includes browser startup milliseconds. Unknown paths map to unmatched. Trace IDs and span IDs link to Loki. No per-user, answer, breathing configuration or game score labels are recorded.

@@ -1,0 +1,8 @@
+prometheus:
+  server:
+    strategy:
+      type: Recreate
+    retentionSize: 8GB
+    persistentVolume:
+      enabled: true
+      size: 10Gi

@@ -82,36 +82,6 @@ small {
   font-weight: bold;
   margin-top: 8px;
 }
-.art {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: 31%;
-  position: absolute;
-  right: 6%;
-  top: 50%;
-  transform: translateY(-50%) rotate(12deg);
-  gap: 8px;
-  font: bold min(10vw, 112px) / 1 system-ui;
-}
-.art div {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  border-radius: 28%;
-  color: #292458;
-  background: #baadff;
-}
-.art div:nth-child(2) {
-  background: #ffbc95;
-  border-radius: 50%;
-}
-.art div:nth-child(3) {
-  background: #9df2d2;
-  border-radius: 50% 50% 12%;
-}
-.art div:last-child {
-  background: #ffdf80;
-}
 h2 {
   margin: 30px 0 15px;
   letter-spacing: -0.03em;
@@ -233,12 +203,6 @@ button:enabled:hover {
   .hero h1 {
     font-size: clamp(24px, 6.6vw, 34px);
     max-width: 68%;
-  }
-  .art {
-    right: 4%;
-    top: 32%;
-    width: 26%;
-    gap: 3px;
   }
   .cards {
     grid-template-columns: 1fr;
@@ -554,4 +518,317 @@ button:enabled:hover {
 }
 .g2 button {
   font-size: clamp(15px, 4vw, 25px);
+}
+header i {
+  display: flex;
+  width: 34px;
+  background: #282352;
+  border-radius: 12px;
+  padding: 3px;
+}
+.controls {
+  gap: 4px;
+}
+.controls button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.controls svg {
+  width: 20px;
+}
+main:focus {
+  outline: none;
+}
+.hero {
+  background:
+    radial-gradient(ellipse at 86% 30%, #534491 0%, transparent 55%),
+    linear-gradient(115deg, #231f51, #343070);
+  border: 1px solid #ffffff20;
+  padding-block: 32px;
+}
+.hero h1 {
+  font-size: clamp(34px, 4vw, 47px);
+}
+.hero small {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-size: 12px;
+}
+.bloom {
+  position: absolute;
+  right: 4%;
+  width: min(33%, 278px);
+  top: 50%;
+  transform: translateY(-50%) rotate(-12deg);
+  pointer-events: none;
+}
+.bloom:before,
+.bloom:after {
+  content: "";
+  position: absolute;
+  inset: -9%;
+  border: 1px solid #ffffff2e;
+  border-radius: 50%;
+}
+.bloom:after {
+  inset: -24%;
+}
+.bloom svg {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 10px 12px #10093455);
+}
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+.quick,
+.extras button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-weight: 650;
+}
+.quick {
+  border: 1px solid #8889aa40;
+  background: #8889aa10;
+  padding: 17px 4px;
+  border-radius: 18px;
+}
+.quick svg {
+  color: #5d43d9;
+}
+.dark .quick svg {
+  color: #b9adff;
+}
+.cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.practice {
+  display: flex;
+  align-items: center;
+  border-radius: 20px;
+  color: #192041;
+  overflow: hidden;
+  padding-right: 14px;
+}
+.card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  padding: 18px 12px;
+  min-width: 0;
+  background: transparent;
+}
+.card small {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  opacity: 0.78;
+}
+.card strong {
+  margin-top: 3px;
+  font-size: 17px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.symbol {
+  margin: 0;
+  float: none;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 15px;
+}
+.practice label {
+  font-size: 11px;
+  font-weight: 650;
+  padding: 0;
+}
+.practice select,
+.dark .practice select {
+  background: #ffffffa8;
+  color: #161c42;
+  color-scheme: light;
+  display: block;
+  font-weight: 700;
+  font-size: 15px;
+  padding: 7px;
+  border-radius: 12px;
+  margin: 2px auto;
+  border: 1px solid #19204124;
+}
+.extras button {
+  padding: 21px 8px;
+  font-size: 18px;
+}
+.extras svg {
+  color: #ffdc94;
+  width: 30px;
+  height: 30px;
+}
+.lab h2 {
+  margin-bottom: 20px;
+}
+.steps {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  margin: 8px 0;
+  padding: 6px 6px 6px 16px;
+  background: var(--sheet);
+  border-radius: 16px;
+}
+.steps input {
+  background: var(--shade);
+  font: inherit;
+  font-weight: bold;
+  color: inherit;
+  width: 78px;
+  border: 0;
+  padding: 10px;
+  border-radius: 12px;
+  text-align: center;
+}
+.orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: min(88%, 320px);
+  margin: 30px auto;
+  border-radius: 50%;
+  background: #9281f328;
+  border: 1px solid #aba3e56b;
+}
+.pulse {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(140deg, #a389ff, #abffdb);
+  border-radius: 50%;
+  box-shadow: 0 0 42px #88dbc74a;
+}
+.orb div + div {
+  z-index: 1;
+  color: #171535;
+}
+.remaining {
+  display: block;
+  font-size: 30px;
+}
+.lab .link {
+  margin: 4px auto;
+}
+.stimulus {
+  margin: 18px 0;
+  font-size: clamp(36px, 7vw, 62px);
+  font-weight: bold;
+  padding: 50px 5px;
+  background: #151333;
+  border-radius: 20px;
+}
+.answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.answers button {
+  padding: 14px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pulse {
+    transition: transform 0.14s linear;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    transform: none !important;
+  }
+}
+@media (max-width: 820px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .hero h1 {
+    font-size: clamp(25px, 6.7vw, 38px);
+    max-width: 66%;
+  }
+  .hero {
+    padding: 24px 18px;
+    border-radius: 22px;
+  }
+  .hero p {
+    font-size: 14px;
+  }
+  .hero .primary {
+    padding: 13px 18px;
+    font-size: 15px;
+  }
+  .bloom {
+    width: 30%;
+    top: 34%;
+    right: 3%;
+  }
+  .shortcuts {
+    gap: 7px;
+    margin-top: 10px;
+  }
+  .quick {
+    flex-direction: column;
+    font-size: 13px;
+    gap: 7px;
+    padding: 12px 2px;
+  }
+  .card {
+    padding: 13px 10px;
+    gap: 10px;
+  }
+  .card strong {
+    font-size: 16px;
+  }
+  h2 {
+    font-size: 21px;
+    margin: 23px 0 12px;
+  }
+  .extras button {
+    font-size: 15px;
+    gap: 6px;
+  }
+  header i {
+    width: 28px;
+  }
+}
+@media (max-width: 380px) {
+  header strong {
+    font-size: 14px;
+  }
+  .controls button {
+    width: 32px;
+  }
+  .controls {
+    gap: 0;
+  }
+  .symbol {
+    width: 34px;
+    height: 38px;
+  }
+  .card strong {
+    font-size: 14px;
+  }
+  .card small {
+    font-size: 10px;
+  }
+  .quick {
+    font-size: 12px;
+  }
+  .hero p {
+    max-width: 65%;
+  }
 }

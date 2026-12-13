@@ -40,3 +40,22 @@ data:
          "targets":[{"refId":"A","expr":"sum(increase(bf_events_total{event=\"ready\"}[$__range]))","instant":true}]}
       ]
     }
+  slo.json: |
+    {
+      "uid":"bf-slo","title":"Brain Fitness · SLOs","schemaVersion":39,
+      "time":{"from":"now-24h","to":"now"},"refresh":"1m",
+      "panels":[
+        {"id":1,"type":"stat","title":"Web success · target 99.5%","gridPos":{"x":0,"y":0,"w":8,"h":6},
+         "fieldConfig":{"defaults":{"unit":"percentunit","decimals":3,"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":0.995}]}},"overrides":[]},
+         "datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"refId":"A","expr":"bf:good_ratio_28d{slo=\"web\"}","instant":true}]},
+        {"id":2,"type":"stat","title":"Ready within 2.5 s · target 95%","gridPos":{"x":8,"y":0,"w":8,"h":6},
+         "fieldConfig":{"defaults":{"unit":"percentunit","thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"green","value":0.95}]}},"overrides":[]},
+         "datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"refId":"A","expr":"bf:good_ratio_28d{slo=\"ready\"}","instant":true}]},
+        {"id":3,"type":"stat","title":"28-day scrape coverage · partial below 100%","gridPos":{"x":16,"y":0,"w":8,"h":6},
+         "fieldConfig":{"defaults":{"unit":"percentunit","decimals":2},"overrides":[]},
+         "datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"refId":"A","expr":"bf:web_coverage_28d","instant":true}]},
+        {"id":4,"type":"timeseries","title":"Remaining error budget · rolling 28 days of available data","gridPos":{"x":0,"y":6,"w":24,"h":10},
+         "fieldConfig":{"defaults":{"unit":"percentunit"},"overrides":[]},
+         "datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"refId":"A","expr":"bf:budget_remaining_28d","legendFormat":"{{ "{{slo}}" }}"}]}
+      ]
+    }
