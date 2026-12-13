@@ -454,8 +454,18 @@ grafana:
     GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
     GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
     GF_SECURITY_COOKIE_SECURE: 'true'
+    GF_SECURITY_COOKIE_SAMESITE: 'lax'
+    GF_AUTH_MANAGED_SERVICE_ACCOUNTS_ENABLED: 'true'
+    GF_FEATURE_TOGGLES_ENABLE: 'externalServiceAccounts'
+    GF_PLUGIN_GRAFANA_ASSISTANT_APP_GRAFANA_INTERNAL_URL: 'http://127.0.0.1:3000'
     GF_PLUGINS_PREINSTALL_SYNC: grafana-metricsdrilldown-app@3.3.0,grafana-lokiexplore-app@3.4.0,grafana-exploretraces-app@3.2.1
     GF_NEWS_NEWS_FEED_ENABLED: 'false'
+  envValueFrom:
+    GF_SECURITY_SECRET_KEY:
+      secretKeyRef:
+        name: bf-grafana-admin
+        key: secret-key
+        optional: true
   resources:
     requests:
       cpu: 100m
@@ -463,7 +473,7 @@ grafana:
       ephemeral-storage: 64Mi
     limits:
       cpu: 500m
-      memory: 512Mi
+      memory: 768Mi
       ephemeral-storage: 512Mi
   datasources:
     sources.yaml:
