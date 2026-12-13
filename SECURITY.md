@@ -2,28 +2,26 @@
 
 ## Reporting
 
-Send a minimal reproduction privately to the maintainers through GitHub private vulnerability reporting if available. Otherwise request a private contact without publishing sensitive details. Include the commit and affected deployment mode. Redact route credentials, tokens, real invitations, personal data and cluster identifiers. Use local disposable rooms for testing. There is no formal support window or public security SLA.
+Send a minimal reproduction privately to the maintainers through GitHub private vulnerability reporting if available. Include the commit and affected deployment mode. Redact route credentials, tokens, room codes, personal data and cluster identifiers. Use local disposable rooms for testing.
 
 ## Data handling
 
 | Data | Location and visibility | Lifetime |
 | --- | --- | --- |
-| Solo history, preferences, puzzle state and best results | Browser local storage for that origin | Until site data is cleared or storage is unavailable |
-| Invitation | URL fragment, share target, in-memory server map, room API requests | Valid until the room closes or expires. Copies can remain in history or messages |
-| Participant token | Joining tab memory and server memory, same-origin POST body | Lost on reload or removal. Never share it |
-| Nickname, avatar, score and time | Server memory and other participants' standings | Until leave, expiry or restart. Screenshots by participants are possible |
-| Answer choices | Processed by Node to compute stage scores | No saved answer history. Temporary shared question lists include expected answers |
-| Technical signals | Observed profile only. See [the guide](deploy/OBSERVABILITY.md) | Depends on backend retention and storage settings |
+| Solo history, preferences, skill profile, puzzle state | Browser `localStorage` (`brain-fitness-v1`, `bf-prefs`) | Until site data is cleared |
+| Anonymous player profile (nickname + avatar parts) | Browser `localStorage` (`brain-fitness-profile-v1`) | Until site data is cleared |
+| Room reconnect session (`code`, `token`) | Tab `sessionStorage` (`bf-room-session-v1`) | Cleared on leave, expiry, or tab close |
+| Invitation code & QR code | 6-char code in URL fragment (`#room=XXXXXX`), never includes passwords or tokens | Valid until the room closes or expires (max 1 hour) |
+| Room password (optional) | Salted `scrypt` hash in server memory only; verified via `crypto.timingSafeEqual` | Discarded when room closes or expires |
+| Nickname, avatar, score and time | Server memory (`InMemoryRoomStore`) and participants' live snapshots | Until leave, kick, expiry (90s idle / 1h max) or restart |
+| Technical & room metrics | Observed profile only (`:9091/metrics`). Zero PII, room codes, names, passwords or answers | Depends on Prometheus retention |
 
-## Trust boundaries
+## Trust boundaries & safeguards
 
-- Anyone with the room link can join an open lobby. Use an alias and share only with intended participants. A nickname provides no identity proof. A participant can forward the link. No chat, account, global directory or moderation is provided.
-- The room code and player token are independent random values, 18 bytes each. Check the caller token, host rights, run and current step on the server. Never accept a client score or elapsed time. Players can still collaborate, inspect displayed stimuli or use automation.
-- Treat all names as untrusted. Limit to 1–20 Unicode letters, marks, numbers, spaces, underscores or hyphens, trim and reject blank or duplicate names ignoring case. Use textContent for display. Case folding does not eliminate visually similar names.
-- POST JSON only. Check Fetch Metadata when supplied, allow no cross-origin reads and cap input at 1024 bytes including chunked bodies. Use no-store. Requests with no browser headers are possible. The process-wide budget of 400 requests per second, 100-room cap and 8-player cap are safeguards, not a capacity guarantee. One noisy client could disrupt others. Add ingress rate limiting and per-client fairness before a public launch.
-- Never record request bodies, authorization material, invitations or raw URLs. The room handler bypasses application telemetry. The optional anonymous solo completion control is separate from sharing scores in a room. Audit independent reverse proxy and platform logging before inviting external users.
-- Serve through HTTPS. OpenShift edge TLS terminates at the router. Validate ingress and namespace isolation, restrict Grafana, rotate the admin secret through an approved process and verify authorization after upgrades. Only public assets are served by Node. Keep Helm renders, kubeconfigs and secrets out of the repository.
-
-## Verification and incident response
-
-Run npm test, tests/telemetry.py, tests/rooms.py and tests/manifests.py as described in the README and CI. If an invitation leaks, leave the affected room and create a fresh one. An old link can still work until that room empties or expires. For widespread abuse restrict the public route first. A restart invalidates all active rooms. Preserve only sanitized diagnostic information. Check for external request logging and rotate any exposed administrative credentials. Follow the [rollback instructions](deploy/OBSERVABILITY.md) and retest privacy controls.
+- **No accounts, no database required**: Anyone with the 6-character code (and optional room password) can join an unlocked lobby. Nicknames provide no identity proof; there is no chat or global directory.
+- **Server authority**: Room tasks, grading (`gradeChoice`), points, speed bonuses, session progression, host permissions and rankings are computed exclusively on the server. Answer keys never leave the server.
+- **No tokens in URLs**: Both control actions (`POST /room`) and live Server-Sent Event streams (`POST /room/stream`) pass credentials exclusively in the JSON request body with `Sec-Fetch-Site: same-origin` and `Cache-Control: no-store`.
+- **Input & XSS hygiene**: Nicknames are restricted to 1–20 Unicode letters, marks, numbers, spaces, `_`, `-` and rejected if blank or duplicate (case-insensitive). All player-controlled strings are escaped via `esc()` or written via `textContent`. JSON payloads are strictly capped at 1024 bytes (including chunked streams).
+- **Per-client rate limiting (`SEC-01`)**: `deploy/obs/ratelimit.mjs` enforces bounded-memory sliding-window per-IP limits across `room_create` (12/min), `room_join` (24/min — protecting 6-char codes and room passwords against brute force), `room_action` (120/10s), `room_stream` (16/min) and `signal` (60/10s), responding with HTTP `429 Too Many Requests` and `Retry-After`.
+- **HTTP Security Headers**: Every response from `server.mjs` sets `Content-Security-Policy` (`default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Permissions-Policy`.
+- **Telemetry isolation (`OPS-03`)**: `/room` and `/room/stream` bypass OTLP trace/log emission completely. Prometheus exposes only bounded, low-cardinality operational metrics (`bf_rooms_active`, `bf_room_players_active`, `bf_room_streams_active`, `bf_room_actions_total{action,outcome}`, `bf_room_action_duration_seconds`, `bf_room_sessions_completed_total{mode}`, `bf_rate_limit_rejected_total{scope}`, and Node RSS/heap memory).

@@ -1,34 +1,61 @@
-import { roomApi } from "./rooms.mjs";
+import { engine } from "./rooms.mjs";
+import { clientKeyFromRequest, createRateLimiter } from "./ratelimit.mjs";
 import { pathToFileURL } from "node:url";
 import http from "node:http";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
+const APP_VERSION = "0.6.0";
+const MAX_ROOM_BYTES = 1024;
 const root = process.env.WEB_ROOT || "/web";
-const rooms = roomApi(
-  (await import(pathToFileURL(join(root, "game.js")))).question,
-);
 const observed = process.env.TELEMETRY !== "off";
-const files = new Map(
-  [
-    "index.html",
-    "app.js",
-    "game.js",
-    "studio.js",
-    "signals.js",
-    "icons.js",
-    "lab.js",
-    "guide.js",
-    "breath.js",
-    "room.js",
-    "progress.js",
-    "lang.js",
-    "puzzles.js",
-    "style.css",
-  ].map((name) => ["/" + name, readFileSync(join(root, name), "utf8")]),
-);
 const games = process.env.GAME_EVENTS === "true";
+
+const DEFAULT_ASSETS = [
+  "index.html",
+  "style.css",
+  "app.js",
+  "avatar.js",
+  "breath.js",
+  "dom.js",
+  "footer.js",
+  "game.js",
+  "games-extra.js",
+  "guide.js",
+  "icons.js",
+  "lab.js",
+  "lang.js",
+  "podium.js",
+  "profile.js",
+  "progress.js",
+  "puzzles.js",
+  "qr.js",
+  "room.js",
+  "signals.js",
+  "studio.js",
+];
+
+function loadAssetList() {
+  for (const candidate of [
+    join(root, "assets.json"),
+    join(process.cwd(), "deploy", "assets.json"),
+  ]) {
+    if (existsSync(candidate)) {
+      try {
+        const parsed = JSON.parse(readFileSync(candidate, "utf8"));
+        if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) {
+          return parsed;
+        }
+      } catch {}
+    }
+  }
+  return DEFAULT_ASSETS;
+}
+
+const files = new Map(
+  loadAssetList().map((name) => ["/" + name, readFileSync(join(root, name), "utf8")]),
+);
 files.set(
   "/",
   files
@@ -42,6 +69,56 @@ files.set(
     ),
 );
 files.set("/index.html", files.get("/"));
+
+const ROOM_ACTIONS = [
+  "create",
+  "join",
+  "resume",
+  "peek",
+  "settings",
+  "password",
+  "role",
+  "kick",
+  "start",
+  "answer",
+  "next_session",
+  "poll",
+  "again",
+  "leave",
+  "other",
+];
+const ROOM_OUTCOMES = ["ok", "rejected", "rate_limited", "error"];
+const roomActionCounts = {};
+for (const a of ROOM_ACTIONS) {
+  for (const o of ROOM_OUTCOMES) roomActionCounts[`${a}|${o}`] = 0;
+}
+const roomDurBounds = [0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, Infinity];
+const roomDurBuckets = roomDurBounds.map(() => 0);
+let roomDurSum = 0;
+let roomDurCount = 0;
+const roomSessionsCompleted = { single: 0, playlist: 0 };
+const rateLimitRejected = {
+  room_create: 0,
+  room_join: 0,
+  room_action: 0,
+  room_stream: 0,
+  signal: 0,
+};
+
+const { question } = await import(pathToFileURL(join(root, "game.js")));
+const roomEngine = engine(question, Date.now, {
+  onEvent(name, detail) {
+    if (name === "session_complete") {
+      const mode = detail?.mode === "playlist" ? "playlist" : "single";
+      roomSessionsCompleted[mode]++;
+    }
+  },
+});
+setInterval(() => roomEngine.expire(), 60_000).unref();
+setInterval(() => roomEngine.tick(), 500).unref();
+
+const limiter = createRateLimiter();
+
 const events = [
   "ready",
   "error",
@@ -57,8 +134,22 @@ setInterval(() => (budget = 60), 1000).unref();
 const boundaries = [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, Infinity];
 const buckets = boundaries.map(() => 0);
 let sum = 0;
+
+function observeRoomAction(action, outcome, seconds) {
+  const a = ROOM_ACTIONS.includes(action) ? action : "other";
+  const o = ROOM_OUTCOMES.includes(outcome) ? outcome : "error";
+  roomActionCounts[`${a}|${o}`]++;
+  roomDurSum += seconds;
+  roomDurCount++;
+  roomDurBounds.forEach((b, i) => {
+    if (seconds <= b) roomDurBuckets[i]++;
+  });
+}
+
 function metrics() {
-  return [
+  const st = roomEngine.stats();
+  const mem = process.memoryUsage();
+  const lines = [
     "# TYPE bf_web_requests_total counter",
     ...Object.entries(web).map(
       ([outcome, v]) => `bf_web_requests_total{outcome="${outcome}"} ${v}`,
@@ -80,15 +171,50 @@ function metrics() {
     ),
     "bf_ready_seconds_sum " + sum,
     "bf_ready_seconds_count " + counts.ready,
+    "# TYPE bf_rooms_active gauge",
+    `bf_rooms_active ${st.rooms}`,
+    "# TYPE bf_room_players_active gauge",
+    `bf_room_players_active ${st.players}`,
+    "# TYPE bf_room_streams_active gauge",
+    `bf_room_streams_active ${st.streams}`,
+    "# TYPE bf_room_actions_total counter",
+    ...Object.entries(roomActionCounts)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => {
+        const [action, outcome] = k.split("|");
+        return `bf_room_actions_total{action="${action}",outcome="${outcome}"} ${v}`;
+      }),
+    "# TYPE bf_room_action_duration_seconds histogram",
+    ...roomDurBounds.map(
+      (b, i) =>
+        `bf_room_action_duration_seconds_bucket{le="${b === Infinity ? "+Inf" : b}"} ${roomDurBuckets[i]}`,
+    ),
+    `bf_room_action_duration_seconds_sum ${roomDurSum}`,
+    `bf_room_action_duration_seconds_count ${roomDurCount}`,
+    "# TYPE bf_room_sessions_completed_total counter",
+    ...Object.entries(roomSessionsCompleted).map(
+      ([mode, v]) => `bf_room_sessions_completed_total{mode="${mode}"} ${v}`,
+    ),
+    "# TYPE bf_rate_limit_rejected_total counter",
+    ...Object.entries(rateLimitRejected).map(
+      ([scope, v]) => `bf_rate_limit_rejected_total{scope="${scope}"} ${v}`,
+    ),
+    "# TYPE bf_process_resident_memory_bytes gauge",
+    `bf_process_resident_memory_bytes ${mem.rss}`,
+    "# TYPE bf_process_heap_used_bytes gauge",
+    `bf_process_heap_used_bytes ${mem.heapUsed}`,
     "",
-  ].join("\n");
+  ];
+  return lines.join("\n");
 }
+
 const serverResource = {
   attributes: [
     { key: "service.name", value: { stringValue: "brain-fitness" } },
   ],
 };
 const scope = { name: "brain-fitness.web" };
+
 async function send(path, body) {
   if (inflight >= 32) {
     dropped++;
@@ -113,6 +239,7 @@ async function send(path, body) {
     inflight--;
   }
 }
+
 function record(
   name,
   ms,
@@ -141,7 +268,7 @@ function record(
       { key: "http.request.method", value: { stringValue: method } },
       { key: "http.route", value: { stringValue: route } },
       { key: "bf.event", value: { stringValue: name } },
-      { key: "service.version", value: { stringValue: "0.5.0" } },
+      { key: "service.version", value: { stringValue: APP_VERSION } },
       ...(bytes === undefined
         ? []
         : [
@@ -198,11 +325,145 @@ function record(
     resourceLogs: [{ resource, scopeLogs: [{ scope, logRecords: [log] }] }],
   });
 }
+
+function setSecurityHeaders(res) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  );
+}
+
+async function readJsonBounded(req, maxBytes = MAX_ROOM_BYTES) {
+  if (Number(req.headers["content-length"]) > maxBytes) {
+    return { status: 413 };
+  }
+  const parts = [];
+  let bytes = 0;
+  for await (const part of req) {
+    bytes += part.length;
+    if (bytes > maxBytes) return { status: 413 };
+    parts.push(part);
+  }
+  try {
+    return { status: 200, data: JSON.parse(Buffer.concat(parts).toString()) };
+  } catch {
+    return { status: 400 };
+  }
+}
+
+async function handleRoomPost(req, res) {
+  const start = performance.now();
+  setSecurityHeaders(res);
+  res.setHeader("Content-Type", "application/json");
+  if (
+    req.method !== "POST" ||
+    !(req.headers["content-type"] || "").startsWith("application/json") ||
+    !["same-origin", undefined].includes(req.headers["sec-fetch-site"])
+  ) {
+    observeRoomAction("other", "rejected", (performance.now() - start) / 1000);
+    return res.writeHead(400).end("{}");
+  }
+
+  const parsed = await readJsonBounded(req, MAX_ROOM_BYTES);
+  if (parsed.status !== 200) {
+    observeRoomAction("other", "rejected", (performance.now() - start) / 1000);
+    return res.writeHead(parsed.status).end("{}");
+  }
+
+  const body = parsed.data;
+  const action = typeof body?.action === "string" ? body.action : "other";
+  const scopeKey =
+    action === "create"
+      ? "room_create"
+      : action === "join" || action === "peek"
+        ? "room_join"
+        : "room_action";
+  const rl = limiter.check(scopeKey, clientKeyFromRequest(req));
+  if (!rl.ok) {
+    rateLimitRejected[scopeKey]++;
+    observeRoomAction(action, "rate_limited", (performance.now() - start) / 1000);
+    res.setHeader("Retry-After", String(rl.retryAfter));
+    return res.writeHead(429).end(JSON.stringify({ error: "rate_limited" }));
+  }
+
+  try {
+    const result = roomEngine.handle(body);
+    const outcome = result?.error ? "rejected" : "ok";
+    observeRoomAction(action, outcome, (performance.now() - start) / 1000);
+    res.end(JSON.stringify(result));
+  } catch {
+    observeRoomAction(action, "error", (performance.now() - start) / 1000);
+    res.writeHead(500).end(JSON.stringify({ error: "server" }));
+  }
+}
+
+async function handleRoomStream(req, res) {
+  setSecurityHeaders(res);
+  if (
+    req.method !== "POST" ||
+    !(req.headers["content-type"] || "").startsWith("application/json") ||
+    !["same-origin", undefined].includes(req.headers["sec-fetch-site"])
+  ) {
+    return res.writeHead(400).end("{}");
+  }
+  const rl = limiter.check("room_stream", clientKeyFromRequest(req));
+  if (!rl.ok) {
+    rateLimitRejected.room_stream++;
+    res.setHeader("Retry-After", String(rl.retryAfter));
+    return res.writeHead(429).end(JSON.stringify({ error: "rate_limited" }));
+  }
+  const parsed = await readJsonBounded(req, MAX_ROOM_BYTES);
+  if (parsed.status !== 200) return res.writeHead(parsed.status).end("{}");
+  const { code, token } = parsed.data || {};
+  if (typeof code !== "string" || typeof token !== "string") {
+    return res.writeHead(400).end("{}");
+  }
+
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-store",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+
+  const sendFrame = (payload) => {
+    if (res.writableEnded) return;
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  };
+  const unsubscribe = roomEngine.subscribe(code, token, sendFrame);
+  if (!unsubscribe) {
+    sendFrame({ error: "gone" });
+    return res.end();
+  }
+  const heartbeat = setInterval(() => {
+    if (res.writableEnded) return;
+    res.write(": ping\n\n");
+  }, 15_000);
+  heartbeat.unref();
+
+  const cleanup = () => {
+    clearInterval(heartbeat);
+    unsubscribe();
+  };
+  req.on("close", cleanup);
+  res.on("close", cleanup);
+}
+
 http
   .createServer((req, res) => {
-    const path = req.url.split("?")[0];
-    if (path === "/room") return rooms(req, res);
-    if (path === "/healthz") return res.end("ok");
+    const path = (req.url || "/").split("?")[0];
+    if (path === "/room") return void handleRoomPost(req, res);
+    if (path === "/room/stream") return void handleRoomStream(req, res);
+    if (path === "/healthz") {
+      res.setHeader("Cache-Control", "no-store");
+      return res.end("ok");
+    }
+
     const start = performance.now();
     const client = req.url === "/client-span";
     const context = /^00-([a-f0-9]{32})-([a-f0-9]{16})-01$/.exec(
@@ -210,6 +471,7 @@ http
     );
     let event = "http",
       duration;
+
     res.on("finish", () => {
       const method = ["GET", "HEAD", "POST"].includes(req.method)
         ? req.method
@@ -239,14 +501,20 @@ http
         );
       else dropped++;
     });
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
+
+    setSecurityHeaders(res);
+
     if (
       observed &&
       req.method === "POST" &&
       (req.url === "/signal" || client)
     ) {
+      const rl = limiter.check("signal", clientKeyFromRequest(req));
+      if (!rl.ok) {
+        rateLimitRejected.signal++;
+        res.setHeader("Retry-After", String(rl.retryAfter));
+        return res.writeHead(429).end();
+      }
       if (
         req.headers["content-type"] !== "application/x-bf-event" ||
         !/^([1-9]|1\d)$/.test(req.headers["content-length"] || "") ||
@@ -292,6 +560,7 @@ http
     res.end(files.get(path));
   })
   .listen(Number(process.env.PORT || 8080));
+
 if (observed)
   http
     .createServer((req, res) => {

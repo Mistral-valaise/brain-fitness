@@ -79,6 +79,9 @@ Open **Brain Fitness · SLOs**. Ratios use the sum of counter increases over the
 |---|---|---|
 | Web success ≥ 99.5% | HTTP status below 400 | Completed GET and HEAD responses at Node, including 404s, excluding health probes |
 | Browser ready ≥ 95% | Initial render reported within 2.5 seconds | Valid browser ready reports |
+| Rooms reliability ≥ 99.0% | Non-error room actions (`outcome!="error"`) | All `/room` actions (`create`, `join`, `answer`, `settings`, etc.) |
+
+Prometheus also evaluates `BrainFitnessHighMemory` when Node RSS exceeds 160 MiB (83% of the 192 MiB container limit) for 5 minutes. Open **Brain Fitness · Rooms & Runtime** in Grafana to inspect live active rooms, active participants, open SSE streams, room action latency (p95), rate-limit rejections by scope, and Node.js memory usage. Room endpoints never emit OTLP traces or logs and never expose room codes, player names, passwords, tokens or answers in metrics.
 
 This measures observed responses and startup reports. Requests blocked upstream, a complete outage and browsers that never send a report are blind spots. Use external probing for end-to-end availability. The dashboard estimates data coverage from the 15-second scrape schedule. Treat an incomplete window as provisional. Grafana displays recorded results over the selected time range.
 

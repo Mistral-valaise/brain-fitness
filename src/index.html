@@ -3,22 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Brain Fitness — Open-Source Gehirntraining solo oder live im Multiplayer-Raum." />
     <link rel="icon" href="data:," />
     <title>Brain Fitness</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <header>
-      <button id="brand">
-        <strong><i>✳</i> Brain Fitness</strong></button
-      ><select aria-label="Language">
+      <button type="button" id="brand">
+        <strong><i>✳</i> Brain Fitness</strong>
+      </button>
+      <select aria-label="Language">
         <option value="de">Deutsch</option>
         <option value="en">English</option>
         <option value="fr">Français</option>
         <option value="es">Español</option>
       </select>
     </header>
-    <div id="tools" hidden><time></time><button></button></div>
+    <div id="tools" hidden><time></time><button type="button"></button></div>
     <dialog aria-labelledby="helpTitle">
       <h2 id="helpTitle"></h2>
       <svg
@@ -50,7 +52,7 @@
         />
       </svg>
       <p></p>
-      <button class="primary"></button>
+      <button type="button" class="primary"></button>
     </dialog>
     <main tabindex="-1"></main>
     <footer></footer>

@@ -1,6 +1,18 @@
+import {
+  DISCIPLINES,
+  extraQuestion,
+  gradeChoice,
+  starRating,
+  type ExtraPrompt,
+} from "./games-extra.js";
+
+export { DISCIPLINES, extraQuestion, gradeChoice, starRating };
+
 export const nextLevel = (level: number, score: number) =>
   Math.max(1, Math.min(10, level + (score >= 4 ? 1 : score <= 2 ? -1 : 0)));
+
 const rand = (n: number) => Math.floor(Math.random() * n);
+
 function shuffle(values: number[]) {
   for (let i = values.length - 1; i > 0; i--) {
     const j = rand(i + 1);
@@ -8,7 +20,16 @@ function shuffle(values: number[]) {
   }
   return values;
 }
-export function question(game: number, level: number) {
+
+export type Prompt = {
+  size: number;
+  answers: number[];
+  cells: number[];
+  prompt: string;
+} & Partial<ExtraPrompt>;
+
+export function question(game: number, level: number): Prompt {
+  if (game >= 7 && game <= 11) return extraQuestion(game, level);
   const size = level < 3 ? 3 : level < 6 ? 4 : level < 9 ? 5 : 6;
   const cells = Array.from({ length: size ** 2 }, (_, i) => i);
   if (game === 0)
@@ -56,7 +77,8 @@ export function question(game: number, level: number) {
     ? choices(Math.max(x, y) + " − " + Math.min(x, y), Math.abs(x - y), level)
     : choices(x + " + " + y, x + y, level);
 }
-function choices(prompt: string, result: number, level: number) {
+
+function choices(prompt: string, result: number, level: number): Prompt {
   const count = level >= 7 ? 9 : 4;
   const start = Math.max(0, result - rand(count));
   return {

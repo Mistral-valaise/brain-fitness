@@ -21,8 +21,12 @@ if [[ "${OFFLINE:-false}" != true ]]; then
     helm dependency build --skip-refresh "$chart"
   ) >&2
 fi
+rm -rf "$chart/assets"
 mkdir -p "$chart/assets"
-cp dist/{index.html,style.css,app.js,game.js,studio.js,puzzles.js,lang.js,progress.js,signals.js,icons.js,lab.js,guide.js,breath.js,room.js} "$chart/assets/"
+cp deploy/assets.json "$chart/assets/assets.json"
+while IFS= read -r f; do
+  cp "dist/$f" "$chart/assets/$f"
+done < <(node -e 'console.log(JSON.parse(require("fs").readFileSync("deploy/assets.json","utf8")).join("\n"))')
 # Override subchart defaults at CLI precedence for OpenShift-assigned IDs.
 args=()
 for ctx in grafana.securityContext prometheus.server.securityContext loki.loki.podSecurityContext tempo.securityContext; do
