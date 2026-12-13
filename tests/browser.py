@@ -50,3 +50,9 @@ with sync_playwright() as pw:
      press('tile1')
      assert p.inner_text('[data-studio=tile1]') in ['2','4']
    press('back')
+  for game in [3,4]:
+   p.select_option('[data-level="'+str(game)+'"]','10')
+   p.click('[data-action="'+str(game)+'"]')
+   assert p.locator('.grid button').count()==9
+   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   p.click('[data-action=home]')

@@ -506,3 +506,52 @@ button:enabled:hover {
 .sudoku {
   grid-auto-rows: 1fr;
 }
+.week {
+  text-align: center;
+  margin: 26px auto;
+}
+.week > div:first-of-type {
+  display: flex;
+  justify-content: space-around;
+  margin: 16px 0 24px;
+  font-size: 13px;
+}
+.week b {
+  display: grid;
+  place-items: center;
+  margin: auto auto 6px;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  background: #8885b733;
+  font-size: 20px;
+}
+.week .done {
+  background: #a4f3cd;
+  color: #152f33;
+}
+.consent {
+  display: block;
+  text-align: center;
+  margin-top: 24px;
+  font-size: 14px;
+}
+.practice {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+}
+.practice label {
+  text-align: center;
+  padding: 6px;
+}
+.practice select {
+  padding: 5px 12px;
+}
+.panel .problem {
+  font-size: clamp(22px, 5vw, 36px);
+  line-height: 1.35;
+}
+.g2 button {
+  font-size: clamp(15px, 4vw, 25px);
+}

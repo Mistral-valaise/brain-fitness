@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,3 +13,28 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: bash -n deploy/run.sh
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+        with:
+          version: v3.18.6
+      - run: helm version --short
+      - name: Validate OpenShift profile with Prometheus Community
+        run: |
+          python3 -m venv "$RUNNER_TEMP/checks"
+          source "$RUNNER_TEMP/checks/bin/activate"
+          python3 -m pip install PyYAML==6.0.3
+          bash deploy/observed.sh render | python3 tests/manifests.py
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4
+        with:
+          version: v4.3.1
+      - name: Check Helm 4 OpenShift security contexts
+        run: OFFLINE=true bash deploy/observed.sh render | "$RUNNER_TEMP/checks/bin/python" tests/manifests.py
+      - name: Check consent and mobile training
+        run: |
+          source "$RUNNER_TEMP/checks/bin/activate"
+          python3 -m pip install playwright==1.56.0
+          python3 -m playwright install --with-deps chromium
+          GAME_EVENTS=true WEB_ROOT=dist OTLP=http://127.0.0.1:4318 node deploy/obs/server.mjs &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          python3 tests/signals.py
+          python3 tests/browser.py

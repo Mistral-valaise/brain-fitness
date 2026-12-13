@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: bf-dashboards}
+data:
+  service.json: |
+    {
+      "uid":"bf-service","title":"Brain Fitness · Service","schemaVersion":39,
+      "time":{"from":"now-1h","to":"now"},"refresh":"30s",
+      "panels":[
+        {"id":1,"type":"timeseries","title":"HTTP requests per second","gridPos":{"x":0,"y":0,"w":12,"h":8},
+         "datasource":{"type":"prometheus","uid":"prometheus"},
+         "targets":[{"refId":"A","expr":"sum by (code) (rate(bf_http_requests_total[5m]))","legendFormat":"{{ "{{code}}" }}"}]},
+        {"id":2,"type":"timeseries","title":"Browser ready · p95 in seconds","gridPos":{"x":12,"y":0,"w":12,"h":8},
+         "datasource":{"type":"prometheus","uid":"prometheus"},
+         "targets":[{"refId":"A","expr":"histogram_quantile(0.95,sum by (le) (rate(bf_ready_seconds_bucket[5m])))"}]},
+        {"id":3,"type":"timeseries","title":"Browser errors and dropped exports · 5m","gridPos":{"x":0,"y":8,"w":12,"h":8},
+         "datasource":{"type":"prometheus","uid":"prometheus"},
+         "targets":[{"refId":"A","expr":"sum(increase(bf_events_total{event=\"error\"}[5m]))","legendFormat":"Errors"},{"refId":"B","expr":"sum(increase(bf_export_failures_total[5m]))","legendFormat":"Export failures"}]},
+        {"id":4,"type":"stat","title":"Prometheus → Collector scrape","gridPos":{"x":12,"y":8,"w":12,"h":8},
+         "datasource":{"type":"prometheus","uid":"prometheus"},
+         "targets":[{"refId":"A","expr":"up{job=\"bf-collector\"}","instant":true}]},
+        {"id":5,"type":"logs","title":"Application logs","gridPos":{"x":0,"y":16,"w":12,"h":10},
+         "datasource":{"type":"loki","uid":"loki"},
+         "targets":[{"refId":"A","expr":"{service_name=\"brain-fitness\"}","queryType":"range"}]},
+        {"id":6,"type":"table","title":"Recent traces","gridPos":{"x":12,"y":16,"w":12,"h":10},
+         "datasource":{"type":"tempo","uid":"tempo"},
+         "targets":[{"refId":"A","queryType":"traceql","query":"{ resource.service.name = \"brain-fitness\" }","limit":30}]}
+      ]
+    }
+  sessions.json: |
+    {
+      "uid":"bf-sessions","title":"Brain Fitness · Opt-in events","schemaVersion":39,
+      "time":{"from":"now-6h","to":"now"},"refresh":"1m",
+      "panels":[
+        {"id":1,"type":"timeseries","title":"Reported completions per 15 min","description":"Opt-in only. A daily workout also reports three exercises. Counts are estimates, not unique users.",
+         "gridPos":{"x":0,"y":0,"w":24,"h":10},"datasource":{"type":"prometheus","uid":"prometheus"},
+         "targets":[{"refId":"A","expr":"sum by (event) (increase(bf_events_total{event=~\"exercise|daily|sudoku|orbit\"}[15m]))","legendFormat":"{{ "{{event}}" }}"}]},
+        {"id":2,"type":"stat","title":"Reported browser starts · selected range","gridPos":{"x":0,"y":10,"w":24,"h":5},
+         "datasource":{"type":"prometheus","uid":"prometheus"},
+         "targets":[{"refId":"A","expr":"sum(increase(bf_events_total{event=\"ready\"}[$__range]))","instant":true}]}
+      ]
+    }

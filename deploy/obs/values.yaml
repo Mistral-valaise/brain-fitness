@@ -1,0 +1,463 @@
+opentelemetry-collector:
+  mode: deployment
+  replicaCount: 1
+  image:
+    repository: otel/opentelemetry-collector-contrib
+    tag: 0.166.0
+    digest: sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+  useGOMEMLIMIT: false
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  clusterRole:
+    create: false
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+  ports:
+    jaeger-compact:
+      enabled: false
+    jaeger-thrift:
+      enabled: false
+    jaeger-grpc:
+      enabled: false
+    zipkin:
+      enabled: false
+    otlp:
+      enabled: false
+    otlp-http:
+      enabled: true
+      containerPort: 4318
+      servicePort: 4318
+    metrics:
+      enabled: true
+      containerPort: 8889
+      servicePort: 8889
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+      ephemeral-storage: 32Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+      ephemeral-storage: 128Mi
+  fullnameOverride: bf-collector
+  alternateConfig:
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:4318
+      prometheus:
+        config:
+          scrape_configs:
+          - job_name: brain-fitness
+            scrape_interval: 15s
+            static_configs:
+            - targets:
+              - bf-web:9091
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 190
+        spike_limit_mib: 40
+      batch:
+        timeout: 2s
+        send_batch_size: 256
+    exporters:
+      prometheus:
+        endpoint: 0.0.0.0:8889
+        metric_expiration: 1m
+      otlp_http/tempo:
+        endpoint: http://bf-tempo:4318
+      otlp_http/loki:
+        endpoint: http://bf-loki:3100/otlp
+    service:
+      extensions:
+      - health_check
+      pipelines:
+        metrics:
+          receivers:
+          - prometheus
+          processors:
+          - memory_limiter
+          - batch
+          exporters:
+          - prometheus
+        traces:
+          receivers:
+          - otlp
+          processors:
+          - memory_limiter
+          - batch
+          exporters:
+          - otlp_http/tempo
+        logs:
+          receivers:
+          - otlp
+          processors:
+          - memory_limiter
+          - batch
+          exporters:
+          - otlp_http/loki
+prometheus:
+  rbac:
+    create: false
+  serviceAccounts:
+    server:
+      create: true
+      automountServiceAccountToken: false
+  alertmanager:
+    enabled: false
+  kube-state-metrics:
+    enabled: false
+  prometheus-node-exporter:
+    enabled: false
+  prometheus-pushgateway:
+    enabled: false
+  configmapReload:
+    prometheus:
+      enabled: false
+  scrapeConfigs:
+    prometheus-pushgateway: {enabled: false}
+    prometheus:
+      enabled: false
+    kubernetes-api-servers:
+      enabled: false
+    kubernetes-nodes:
+      enabled: false
+    kubernetes-nodes-cadvisor:
+      enabled: false
+    kubernetes-service-endpoints:
+      enabled: false
+    kubernetes-service-endpoints-slow:
+      enabled: false
+    kubernetes-services:
+      enabled: false
+    kubernetes-pods:
+      enabled: false
+    kubernetes-pods-slow:
+      enabled: false
+  server:
+    replicaCount: 1
+    automountServiceAccountToken: false
+    extraFlags: [web.enable-remote-write-receiver, enable-feature=exemplar-storage]
+    retention: 24h
+    retentionSize: 1GB
+    securityContext:
+      runAsUser: null
+      runAsNonRoot: true
+      runAsGroup: null
+      fsGroup: null
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+        - ALL
+    service:
+      servicePort: 9090
+    persistentVolume:
+      enabled: false
+    emptyDir:
+      sizeLimit: 2Gi
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+        ephemeral-storage: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+        ephemeral-storage: 2Gi
+  extraScrapeConfigs: "- job_name: bf-collector\n  scrape_interval: 15s\n  honor_labels:\
+    \ true\n  static_configs:\n    - targets: [\"bf-collector:8889\"]\n"
+loki:
+  deploymentMode: Monolithic
+  rbac:
+    pspEnabled: false
+    sccEnabled: false
+    namespaced: true
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  defaults:
+    automountServiceAccountToken: false
+  loki:
+    auth_enabled: false
+    schemaConfig:
+      configs:
+      - from: '2024-01-01'
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+    limits_config:
+      retention_period: 24h
+    podSecurityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+      runAsUser: null
+      runAsGroup: null
+      fsGroup: null
+    containerSecurityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+        - ALL
+    storage:
+      type: filesystem
+    commonConfig:
+      ring: {kvstore: {store: inmemory}}
+      replication_factor: 1
+    compactor:
+      retention_enabled: true
+      delete_request_store: filesystem
+    analytics:
+      reporting_enabled: false
+  singleBinary:
+    replicas: 1
+    automountServiceAccountToken: false
+    persistence:
+      enabled: false
+      dataVolumeParameters:
+        emptyDir:
+          sizeLimit: 2Gi
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+        ephemeral-storage: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+        ephemeral-storage: 2Gi
+    podSecurityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+        - ALL
+  read:
+    replicas: 0
+  write:
+    replicas: 0
+  backend:
+    replicas: 0
+  gateway:
+    enabled: false
+  chunksCache:
+    enabled: false
+  resultsCache:
+    enabled: false
+  memcached:
+    enabled: false
+  lokiCanary:
+    enabled: false
+  test:
+    enabled: false
+  sidecar:
+    rules:
+      enabled: false
+  monitoring:
+    selfMonitoring:
+      enabled: false
+      grafanaAgent:
+        installOperator: false
+    dashboards:
+      enabled: false
+    rules:
+      enabled: false
+    serviceMonitor:
+      enabled: false
+tempo:
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  securityContext:
+    runAsUser: null
+    runAsGroup: null
+    fsGroup: null
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  tempo:
+    retention: 24h
+    reportingEnabled: false
+    overrides:
+      defaults:
+        metrics_generator:
+          processors: [service-graphs, span-metrics]
+    metricsGenerator:
+      enabled: true
+      storage:
+        path: /var/tempo/metrics
+        remote_write:
+          - url: http://bf-prometheus-server:9090/api/v1/write
+            send_exemplars: true
+    extraVolumeMounts:
+    - name: tempo-data
+      mountPath: /var/tempo
+    securityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+        - ALL
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+        ephemeral-storage: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+        ephemeral-storage: 2Gi
+  extraVolumes:
+  - name: tempo-data
+    emptyDir:
+      sizeLimit: 2Gi
+  persistence:
+    enabled: false
+grafana:
+  replicas: 1
+  rbac:
+    create: false
+    namespaced: false
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  automountServiceAccountToken: false
+  initChownData:
+    enabled: false
+  testFramework:
+    enabled: false
+  persistence:
+    enabled: false
+  service:
+    port: 3000
+    targetPort: 3000
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: null
+    runAsGroup: null
+    fsGroup: null
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+      - ALL
+  admin:
+    existingSecret: bf-grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  env:
+    GF_AUTH_ANONYMOUS_ENABLED: 'false'
+    GF_USERS_ALLOW_SIGN_UP: 'false'
+    GF_ANALYTICS_REPORTING_ENABLED: 'false'
+    GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+    GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+    GF_SECURITY_COOKIE_SECURE: 'true'
+    GF_PLUGINS_PREINSTALL_SYNC: grafana-metricsdrilldown-app@3.3.0,grafana-lokiexplore-app@3.4.0,grafana-exploretraces-app@3.2.1
+    GF_NEWS_NEWS_FEED_ENABLED: 'false'
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+      ephemeral-storage: 64Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+      ephemeral-storage: 512Mi
+  datasources:
+    sources.yaml:
+      apiVersion: 1
+      datasources:
+      - name: Prometheus
+        jsonData:
+          httpMethod: POST
+          timeInterval: 15s
+          exemplarTraceIdDestinations:
+          - {name: traceID, datasourceUid: tempo}
+        uid: prometheus
+        type: prometheus
+        url: http://bf-prometheus-server:9090
+        access: proxy
+        isDefault: true
+      - name: Loki
+        jsonData:
+          derivedFields:
+          - name: TraceID
+            matcherType: label
+            matcherRegex: trace_id
+            datasourceUid: tempo
+            url: '$${__value.raw}'
+        uid: loki
+        type: loki
+        url: http://bf-loki:3100
+        access: proxy
+        isDefault: false
+      - name: Tempo
+        jsonData:
+          serviceMap: {datasourceUid: prometheus}
+          nodeGraph: {enabled: true}
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: '-1m'
+            spanEndTimeShift: '1m'
+            customQuery: true
+            query: '{service_name=~"brain-fitness(-browser)?"} | trace_id="$${__trace.traceId}"'
+          tracesToMetrics:
+            datasourceUid: prometheus
+            spanStartTimeShift: '-5m'
+            spanEndTimeShift: '5m'
+            tags: [{key: service.name, value: service}]
+            queries:
+            - name: Request rate
+              query: 'sum(rate(traces_spanmetrics_calls_total{$${__tags}}[5m]))'
+        uid: tempo
+        type: tempo
+        url: http://bf-tempo:3200
+        access: proxy
+        isDefault: false
+  dashboardProviders:
+    providers.yaml:
+      apiVersion: 1
+      providers:
+      - name: fitness
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards/fitness
+  dashboardsConfigMaps:
+    fitness: bf-dashboards
+gameEvents: true
