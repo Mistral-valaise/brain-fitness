@@ -20,7 +20,7 @@ for pod in pods:
         assert c["securityContext"]["allowPrivilegeEscalation"] is False
         assert "ALL" in c["securityContext"]["capabilities"]["drop"]
 assert {"index.html", "server.mjs", "app.js", "signals.js", "progress.js"} <= configs["bf-assets"].keys()
-assert {json.loads(v)["uid"] for v in configs["bf-dashboards"].values()} == {"bf-service", "bf-sessions"}
+assert {json.loads(v)["uid"] for v in configs["bf-dashboards"].values()} == {"bf-service", "bf-sessions","bf-slo"}
 assert set(yaml.safe_load(configs["bf-collector"]["relay"])["service"]["pipelines"]) == {"metrics", "logs", "traces"}
 prom = yaml.safe_load(configs["bf-prometheus-server"]["prometheus.yml"])
 assert [j["job_name"] for j in prom["scrape_configs"]] == ["bf-collector"]

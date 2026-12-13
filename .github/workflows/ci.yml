@@ -12,6 +12,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm test
+      - run: python3 tests/telemetry.py
       - run: bash -n deploy/run.sh
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:

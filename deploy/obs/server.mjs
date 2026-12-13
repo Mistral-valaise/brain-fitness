@@ -10,6 +10,8 @@ const files = new Map(
     "game.js",
     "studio.js",
     "signals.js",
+    "icons.js",
+    "lab.js",
     "progress.js",
     "lang.js",
     "puzzles.js",
@@ -36,6 +38,7 @@ const events = [
   ...(games ? ["exercise", "daily", "orbit", "sudoku"] : []),
 ];
 const counts = Object.fromEntries(events.map((x) => [x, 0]));
+const web = { good: 0, bad: 0 };
 const requests = { "2xx": 0, "4xx": 0, "5xx": 0 };
 let dropped = 0,
   inflight = 0,
@@ -46,6 +49,10 @@ const buckets = boundaries.map(() => 0);
 let sum = 0;
 function metrics() {
   return [
+    "# TYPE bf_web_requests_total counter",
+    ...Object.entries(web).map(
+      ([outcome, v]) => `bf_web_requests_total{outcome="${outcome}"} ${v}`,
+    ),
     "# TYPE bf_http_requests_total counter",
     ...Object.entries(requests).map(
       ([k, v]) => `bf_http_requests_total{code="${k}"} ${v}`,
@@ -96,13 +103,23 @@ async function send(path, body) {
     inflight--;
   }
 }
-function record(name, ms, status, context, client = false) {
+function record(
+  name,
+  ms,
+  status,
+  context,
+  client,
+  route,
+  method,
+  duration,
+  bytes,
+) {
   const end = BigInt(Date.now()) * 1000000n;
   const traceId = context?.[1] ?? randomBytes(16).toString("hex"),
     spanId = client ? context[2] : randomBytes(8).toString("hex");
   const error = status >= 500 || name === "error";
   const span = {
-    name,
+    name: client ? "POST /signal" : method + " " + route,
     kind: client ? 3 : 2,
     parentSpanId: client ? undefined : context?.[2],
     traceId,
@@ -111,6 +128,37 @@ function record(name, ms, status, context, client = false) {
     endTimeUnixNano: String(end),
     status: { code: error ? 2 : 0 },
     attributes: [
+      { key: "http.request.method", value: { stringValue: method } },
+      { key: "http.route", value: { stringValue: route } },
+      { key: "bf.event", value: { stringValue: name } },
+      { key: "service.version", value: { stringValue: "0.4.0" } },
+      ...(bytes === undefined
+        ? []
+        : [
+            {
+              key: "http.response.body.size",
+              value: { intValue: String(bytes) },
+            },
+          ]),
+      ...(name === "ready"
+        ? [
+            {
+              key: "bf.browser.ready_ms",
+              value: { intValue: String(duration) },
+            },
+          ]
+        : []),
+      ...(error
+        ? [
+            {
+              key: "error.type",
+              value: {
+                stringValue:
+                  name === "error" ? "browser_error" : String(status),
+              },
+            },
+          ]
+        : []),
       { key: "http.response.status_code", value: { intValue: String(status) } },
     ],
   };
@@ -133,6 +181,7 @@ function record(name, ms, status, context, client = false) {
     timeUnixNano: String(end),
     severityNumber: error ? 17 : 9,
     severityText: error ? "ERROR" : "INFO",
+    attributes: span.attributes,
     body: { stringValue: name + " " + status },
   };
   void send("logs", {
@@ -141,7 +190,8 @@ function record(name, ms, status, context, client = false) {
 }
 http
   .createServer((req, res) => {
-    if (req.url === "/healthz") return res.end("ok");
+    const path = req.url.split("?")[0];
+    if (path === "/healthz") return res.end("ok");
     const start = performance.now();
     const client = req.url === "/client-span";
     const context = /^00-([a-f0-9]{32})-([a-f0-9]{16})-01$/.exec(
@@ -150,6 +200,16 @@ http
     let event = "http",
       duration;
     res.on("finish", () => {
+      const method = ["GET", "HEAD", "POST"].includes(req.method)
+        ? req.method
+        : "_OTHER";
+      const route = files.has(path)
+        ? path
+        : path === "/signal" || client
+          ? "/signal"
+          : "unmatched";
+      if (method === "GET" || method === "HEAD")
+        web[res.statusCode < 400 ? "good" : "bad"]++;
       requests[Math.floor(res.statusCode / 100) + "xx"]++;
       if (budget-- > 0)
         record(
@@ -158,6 +218,12 @@ http
           res.statusCode,
           event === "http" ? null : context,
           event === "signal.fetch",
+          route,
+          method,
+          duration,
+          method === "GET" && files.has(path)
+            ? Buffer.byteLength(files.get(path))
+            : undefined,
         );
       else dropped++;
     });
@@ -196,7 +262,7 @@ http
       });
       return;
     }
-    const path = req.url.split("?")[0];
+
     if (!["GET", "HEAD"].includes(req.method) || !files.has(path))
       return res.writeHead(404).end();
     res.setHeader(

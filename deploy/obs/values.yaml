@@ -113,6 +113,54 @@ opentelemetry-collector:
           exporters:
           - otlp_http/loki
 prometheus:
+  serverFiles:
+    recording_rules.yml:
+      groups:
+      - name: brain-fitness-sli
+        interval: 1m
+        rules:
+        - record: bf:slo_target
+          labels: {slo: web}
+          expr: vector(0.995)
+        - record: bf:good_ratio_5m
+          labels: {slo: web}
+          expr: sum(increase(bf_web_requests_total{outcome="good"}[5m])) / (sum(increase(bf_web_requests_total[5m])) > 0)
+        - record: bf:good_ratio_1h
+          labels: {slo: web}
+          expr: sum(increase(bf_web_requests_total{outcome="good"}[1h])) / (sum(increase(bf_web_requests_total[1h])) > 0)
+        - record: bf:good_ratio_28d
+          labels: {slo: web}
+          expr: sum(increase(bf_web_requests_total{outcome="good"}[28d])) / (sum(increase(bf_web_requests_total[28d])) > 0)
+        - record: bf:slo_target
+          labels: {slo: ready}
+          expr: vector(0.95)
+        - record: bf:good_ratio_5m
+          labels: {slo: ready}
+          expr: sum(increase(bf_ready_seconds_bucket{le="2.5"}[5m])) / (sum(increase(bf_ready_seconds_count[5m])) > 0)
+        - record: bf:good_ratio_1h
+          labels: {slo: ready}
+          expr: sum(increase(bf_ready_seconds_bucket{le="2.5"}[1h])) / (sum(increase(bf_ready_seconds_count[1h])) > 0)
+        - record: bf:good_ratio_28d
+          labels: {slo: ready}
+          expr: sum(increase(bf_ready_seconds_bucket{le="2.5"}[28d])) / (sum(increase(bf_ready_seconds_count[28d])) > 0)
+        - record: bf:budget_remaining_28d
+          expr: 1 - (1 - bf:good_ratio_28d) / (1 - bf:slo_target)
+        - record: bf:web_coverage_28d
+          expr: clamp_max(sum(count_over_time(bf_web_requests_total{outcome="good"}[28d])) / 161280, 1)
+    alerting_rules.yml:
+      groups:
+      - name: brain-fitness-alerts
+        rules:
+        - alert: BrainFitnessFastBurn
+          expr: ((1 - bf:good_ratio_1h) / (1 - bf:slo_target) > 14) and ((1 - bf:good_ratio_5m) / (1 - bf:slo_target) > 14)
+          for: 2m
+          labels: {severity: warning}
+          annotations:
+            summary: Both short and long windows exceed 14 times the allowed error rate.
+        - alert: BrainFitnessTelemetryMissing
+          expr: absent_over_time(bf_web_requests_total[5m])
+          for: 1m
+          labels: {severity: warning}
   rbac:
     create: false
   serviceAccounts:
@@ -154,7 +202,7 @@ prometheus:
     replicaCount: 1
     automountServiceAccountToken: false
     extraFlags: [web.enable-remote-write-receiver, enable-feature=exemplar-storage]
-    retention: 24h
+    retention: 30d
     retentionSize: 1GB
     securityContext:
       runAsUser: null

@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { puzzles } from "./puzzles.js";
 export function slide(board: number[], dir: number) {
   const result = board.slice();
@@ -85,13 +86,13 @@ export function studio(
       '" aria-label="' +
       tr("Dunkelmodus|Dark mode|Mode sombre|Modo oscuro") +
       '">' +
-      (prefs.dark ? "☀" : "☾") +
+      icon(prefs.dark ? "sun" : "moon") +
       '</button><button aria-pressed="' +
       prefs.sound +
       '" aria-label="' +
       tr("Ton|Sound|Son|Sonido") +
       '">' +
-      (prefs.sound ? "♫" : "♩̸") +
+      icon(prefs.sound ? "sound" : "mute") +
       "</button>";
   }
   controls.onclick = (e) => {
@@ -127,7 +128,17 @@ export function studio(
     };
     save(key(), state);
   }
+  function spawn(value: number) {
+    const empty = state.board.flatMap((v, i) => (v ? [] : [i]));
+    if (empty.length)
+      state.board[empty[Math.floor(Math.random() * empty.length)]] = value;
+  }
   function choose() {
+    if (!isSudoku() && state.pending) {
+      spawn(state.pending);
+      state.pending = 0;
+      save(key(), state);
+    }
     selected = isSudoku() ? state.board.indexOf(0) : 0;
     pencil = false;
   }
@@ -136,7 +147,7 @@ export function studio(
     const next = slide(state.board, dir);
     if (next.join() === state.board.join()) return;
     state.board = next;
-    if (!won()) state.pending = Math.random() < 0.2 ? 4 : 2;
+    if (!won()) spawn(Math.random() < 0.15 ? 4 : 2);
     changed();
   }
   function changed() {
@@ -177,13 +188,9 @@ export function studio(
     );
   }
   function tiles() {
-    const msg = state.pending
-      ? tr("Setze den Stein|Place the tile|Place la tuile|Coloca la ficha") +
-        " " +
-        state.pending
-      : tr(
-          "Wische, um gleiche Zahlen zu verbinden.|Swipe to merge equal numbers.|Glisse pour fusionner les nombres identiques.|Desliza para unir números iguales.",
-        );
+    const msg = tr(
+      "Wische, um gleiche Zahlen zu verbinden.|Swipe to merge equal numbers.|Glisse pour fusionner les nombres identiques.|Desliza para unir números iguales.",
+    );
     return `<p aria-live="polite">${won() || stuck() ? "" : msg}</p><div class="fusion">${state.board.map((v, i) => btn("tile" + i, String(v || (state.pending ? "＋" : "")), v ? "tone" + (Math.log2(v) % 5) : "empty")).join("")}</div>
  ${state.pending || won() || stuck() ? "" : '<div class="tools">' + directions.map((d, i) => btn("dir" + i, d)).join("") + "</div>"}`;
   }
@@ -269,12 +276,6 @@ export function studio(
     }
     if (won() || stuck()) return;
     if (action.startsWith("dir")) return move(n);
-    if (action.startsWith("tile") && state.pending && !state.board[n]) {
-      state.board[n] = state.pending;
-      state.pending = 0;
-      changed();
-      return;
-    }
     if (!isSudoku()) return;
     if (action.startsWith("cell")) selected = n;
     else if (action === "notes") pencil = !pencil;
@@ -315,9 +316,14 @@ export function studio(
   });
   let origin: number[] | undefined;
   root.addEventListener("pointerdown", (e) => {
+    if ((e.target as Element).closest(".fusion"))
+      root.setPointerCapture(e.pointerId);
     origin = (e.target as Element).closest(".fusion")
       ? [e.clientX, e.clientY]
       : undefined;
+  });
+  root.addEventListener("pointercancel", () => {
+    origin = undefined;
   });
   root.addEventListener("pointerup", (e) => {
     if (!origin || kind !== "orbit" || level < 0 || state.pending) return;
@@ -329,6 +335,7 @@ export function studio(
   });
   return {
     settings,
+    beep,
     draw,
     act,
     open(name: string) {
@@ -338,6 +345,6 @@ export function studio(
       window.scrollTo(0, 0);
     },
     cards: () =>
-      `<h2>${tr("Freie Spiele|Free play|Jeux libres|Juego libre")}</h2><div class="extras">${btn("orbit", "<b>◈</b> Orbit Merge ↗")}${btn("sudoku", "<b>▦</b> Sudoku ↗")}</div>`,
+      `<h2>${tr("Freie Spiele|Free play|Jeux libres|Juego libre")}</h2><div class="extras">${btn("orbit", icon("orbit") + "Orbit Merge")}${btn("sudoku", icon("sudoku") + "Sudoku")}</div>`,
   };
 }

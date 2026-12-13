@@ -47,8 +47,17 @@ with sync_playwright() as pw:
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     if lang=='de':
      p.keyboard.press('ArrowLeft')
-     press('tile1')
-     assert p.inner_text('[data-studio=tile1]') in ['2','4']
+     assert p.locator('.fusion button:not(.empty)').count()==3
+     box=p.locator('.fusion').bounding_box()
+     x,y=box['x']+60,box['y']+100
+     mass=lambda:sum(int(v or 0) for v in p.locator('.fusion button').all_text_contents())
+     for dx in [100,-100]:
+      before=mass()
+      p.mouse.move(x,y)
+      p.mouse.down()
+      p.mouse.move(x+dx,y)
+      p.mouse.up()
+      assert mass()-before in [2,4]
    press('back')
   for game in [3,4]:
    p.select_option('[data-level="'+str(game)+'"]','10')
@@ -56,3 +65,21 @@ with sync_playwright() as pw:
    assert p.locator('.grid button').count()==9
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
    p.click('[data-action=home]')
+  def lab(action):
+   p.click('[data-lab="'+action+'"]')
+  lab('open0')
+  lab('preset1')
+  assert p.locator('.steps input').nth(3).input_value()=='4'
+  lab('start')
+  lab('pause')
+  lab('stop')
+  lab('back')
+  for mode in [1,2]:
+   lab('open'+str(mode))
+   lab('level3')
+   lab('start')
+   if mode==1:
+    for _ in range(3):lab('warm')
+   for _ in range(10):lab('a0')
+   assert '/ 10' in p.inner_text('[role=status]')
+   lab('back')
