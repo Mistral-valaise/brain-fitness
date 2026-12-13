@@ -22,7 +22,7 @@ if [[ "${OFFLINE:-false}" != true ]]; then
   ) >&2
 fi
 mkdir -p "$chart/assets"
-cp dist/{index.html,style.css,app.js,game.js,studio.js,puzzles.js,lang.js,progress.js,signals.js,icons.js,lab.js} "$chart/assets/"
+cp dist/{index.html,style.css,app.js,game.js,studio.js,puzzles.js,lang.js,progress.js,signals.js,icons.js,lab.js,guide.js,breath.js,room.js} "$chart/assets/"
 # Override subchart defaults at CLI precedence for OpenShift-assigned IDs.
 args=()
 for ctx in grafana.securityContext prometheus.server.securityContext loki.loki.podSecurityContext tempo.securityContext; do

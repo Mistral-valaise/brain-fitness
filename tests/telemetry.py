@@ -43,6 +43,20 @@ with http.server.HTTPServer(("127.0.0.1", 0), Receiver) as collector:
         assert int(attrs["http.response.body.size"]["intValue"]) > 0
         assert 'bf_web_requests_total{outcome="good"} 1' in urllib.request.urlopen(
             "http://127.0.0.1:19091/metrics").read().decode()
+        url = "http://127.0.0.1:18080/room"
+        def send_room(body, origin="same-origin"):
+            req = urllib.request.Request(url, body, {"Content-Type": "application/json", "Sec-Fetch-Site": origin})
+            return urllib.request.urlopen(req, timeout=2)
+        body = b'{"action":"create","name":"Secret","avatar":0,"game":1}'
+        assert "token" in json.load(send_room(body))
+        for data, site in [(body, "cross-site"), (body + b" " * 1024, "same-origin"), (b"{", "same-origin")]:
+            try:
+                send_room(data, site)
+                raise AssertionError("Invalid request accepted")
+            except urllib.error.HTTPError as error:
+                assert error.code in (400, 413)
+        time.sleep(0.15)
+        assert signals.empty(), "Room data must not reach OTLP"
     finally:
         app.terminate()
         app.wait(timeout=5)

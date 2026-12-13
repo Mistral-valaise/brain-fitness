@@ -1,8 +1,15 @@
+import { roomApi } from "./rooms.mjs";
+import { pathToFileURL } from "node:url";
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
+const root = process.env.WEB_ROOT || "/web";
+const rooms = roomApi(
+  (await import(pathToFileURL(join(root, "game.js")))).question,
+);
+const observed = process.env.TELEMETRY !== "off";
 const files = new Map(
   [
     "index.html",
@@ -12,14 +19,14 @@ const files = new Map(
     "signals.js",
     "icons.js",
     "lab.js",
+    "guide.js",
+    "breath.js",
+    "room.js",
     "progress.js",
     "lang.js",
     "puzzles.js",
     "style.css",
-  ].map((name) => [
-    "/" + name,
-    readFileSync(join(process.env.WEB_ROOT || "/web", name), "utf8"),
-  ]),
+  ].map((name) => ["/" + name, readFileSync(join(root, name), "utf8")]),
 );
 const games = process.env.GAME_EVENTS === "true";
 files.set(
@@ -28,7 +35,10 @@ files.set(
     .get("/index.html")
     .replace(
       "<head>",
-      `<head><meta name="bf-signals" content="${games ? "opt-in" : "technical"}">`,
+      '<head><meta name="bf-rooms" content="1">' +
+        (observed
+          ? `<meta name="bf-signals" content="${games ? "opt-in" : "technical"}">`
+          : ""),
     ),
 );
 files.set("/index.html", files.get("/"));
@@ -131,7 +141,7 @@ function record(
       { key: "http.request.method", value: { stringValue: method } },
       { key: "http.route", value: { stringValue: route } },
       { key: "bf.event", value: { stringValue: name } },
-      { key: "service.version", value: { stringValue: "0.4.0" } },
+      { key: "service.version", value: { stringValue: "0.5.0" } },
       ...(bytes === undefined
         ? []
         : [
@@ -191,6 +201,7 @@ function record(
 http
   .createServer((req, res) => {
     const path = req.url.split("?")[0];
+    if (path === "/room") return rooms(req, res);
     if (path === "/healthz") return res.end("ok");
     const start = performance.now();
     const client = req.url === "/client-span";
@@ -211,6 +222,7 @@ http
       if (method === "GET" || method === "HEAD")
         web[res.statusCode < 400 ? "good" : "bad"]++;
       requests[Math.floor(res.statusCode / 100) + "xx"]++;
+      if (!observed) return;
       if (budget-- > 0)
         record(
           event,
@@ -230,7 +242,11 @@ http
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    if (req.method === "POST" && (req.url === "/signal" || client)) {
+    if (
+      observed &&
+      req.method === "POST" &&
+      (req.url === "/signal" || client)
+    ) {
       if (
         req.headers["content-type"] !== "application/x-bf-event" ||
         !/^([1-9]|1\d)$/.test(req.headers["content-length"] || "") ||
@@ -276,10 +292,11 @@ http
     res.end(files.get(path));
   })
   .listen(Number(process.env.PORT || 8080));
-http
-  .createServer((req, res) => {
-    if (req.url !== "/metrics") return res.writeHead(404).end();
-    res.setHeader("Content-Type", "text/plain; version=0.0.4");
-    res.end(metrics());
-  })
-  .listen(Number(process.env.METRICS_PORT || 9091));
+if (observed)
+  http
+    .createServer((req, res) => {
+      if (req.url !== "/metrics") return res.writeHead(404).end();
+      res.setHeader("Content-Type", "text/plain; version=0.0.4");
+      res.end(metrics());
+    })
+    .listen(Number(process.env.METRICS_PORT || 9091));
