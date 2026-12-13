@@ -131,7 +131,7 @@ export function lab(
     if (running)
       return `<div class="night">${button("dim", dimLabel(), "secondary")}</div><small class="cycle"></small><div class="orb"><div class="pulse"></div><div><strong class="breathText" aria-live="polite"></strong><b class="remaining"></b></div></div>
  ${button("pause", paused ? tr("Weiter|Resume|Reprendre|Continuar") : tr("Pause|Pause|Pause|Pausa"))}${button("stop", tr("Beenden|End|Terminer|Finalizar"), "link")}`;
-    return `<div class="tools">${button("preset0", "4 · 7 · 8")}${button("preset1", "Box · 4 × 4")}</div>
+    return `<div class="tools">${button("preset0", "4 · 7 · 8", "secondary")}${button("preset1", "Box · 4 × 4", "secondary")}</div>
  <p>${tr("Dauer in Sekunden|Duration in seconds|Durée en secondes|Duración en segundos")}</p>
  ${values.map((n, i) => `<label class="steps">${tr(labels[i])}<input type="number" inputmode="numeric" min="${i === 1 || i === 3 ? 0 : 1}" max="${i === 4 ? 20 : 30}" step="1" value="${n}" required></label>`).join("")}
  <p>${tr("Atme entspannt. Bei Unwohlsein aufhören.|Breathe comfortably. Stop if uncomfortable.|Respire sans forcer. Arrête en cas de gêne.|Respira sin forzar. Para si te incomoda.")}</p>${button("start", tr("Starten|Start|Démarrer|Empezar"))}`;
@@ -178,10 +178,10 @@ export function lab(
    warm
      ? button("warm", tr("Weiter|Next|Suivant|Siguiente"))
      : mode === 1
-       ? `<p>${level}-back</p><div class="tools">${button("a0", tr("Anders|Different|Différent|Distinta"))}${button("a1", tr("Gleich|Same|Identique|Igual"))}</div>`
+       ? `<p>${level}-back</p><div class="tools">${button("a0", tr("Anders|Different|Différent|Distinta"), "secondary")}${button("a1", tr("Gleich|Same|Identique|Igual"), "primary")}</div>`
        : `<div class="answers">${colors
            .slice(0, level + 3)
-           .map((c, i) => button("a" + i, tr(c)))
+           .map((c, i) => button("a" + i, tr(c), "secondary"))
            .join("")}</div>`
  }`;
   }

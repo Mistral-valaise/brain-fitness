@@ -143,6 +143,18 @@ prometheus:
         - record: bf:good_ratio_28d
           labels: {slo: ready}
           expr: sum(increase(bf_ready_seconds_bucket{le="2.5"}[28d])) / (sum(increase(bf_ready_seconds_count[28d])) > 0)
+        - record: bf:slo_target
+          labels: {slo: rooms}
+          expr: vector(0.99)
+        - record: bf:good_ratio_5m
+          labels: {slo: rooms}
+          expr: sum(increase(bf_room_actions_total{outcome!="error"}[5m])) / (sum(increase(bf_room_actions_total[5m])) > 0)
+        - record: bf:good_ratio_1h
+          labels: {slo: rooms}
+          expr: sum(increase(bf_room_actions_total{outcome!="error"}[1h])) / (sum(increase(bf_room_actions_total[1h])) > 0)
+        - record: bf:good_ratio_28d
+          labels: {slo: rooms}
+          expr: sum(increase(bf_room_actions_total{outcome!="error"}[28d])) / (sum(increase(bf_room_actions_total[28d])) > 0)
         - record: bf:budget_remaining_28d
           expr: 1 - (1 - bf:good_ratio_28d) / (1 - bf:slo_target)
         - record: bf:web_coverage_28d
@@ -161,6 +173,12 @@ prometheus:
           expr: absent_over_time(bf_web_requests_total[5m])
           for: 1m
           labels: {severity: warning}
+        - alert: BrainFitnessHighMemory
+          expr: bf_process_resident_memory_bytes > 167772160
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: Node gateway RSS exceeds 160 MiB (83% of the 192 MiB container limit).
   rbac:
     create: false
   serviceAccounts:
@@ -436,8 +454,18 @@ grafana:
     GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
     GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
     GF_SECURITY_COOKIE_SECURE: 'true'
+    GF_SECURITY_COOKIE_SAMESITE: 'lax'
+    GF_AUTH_MANAGED_SERVICE_ACCOUNTS_ENABLED: 'true'
+    GF_FEATURE_TOGGLES_ENABLE: 'externalServiceAccounts'
+    GF_PLUGIN_GRAFANA_ASSISTANT_APP_GRAFANA_INTERNAL_URL: 'http://127.0.0.1:3000'
     GF_PLUGINS_PREINSTALL_SYNC: grafana-metricsdrilldown-app@3.3.0,grafana-lokiexplore-app@3.4.0,grafana-exploretraces-app@3.2.1
     GF_NEWS_NEWS_FEED_ENABLED: 'false'
+  envValueFrom:
+    GF_SECURITY_SECRET_KEY:
+      secretKeyRef:
+        name: bf-grafana-admin
+        key: secret-key
+        optional: true
   resources:
     requests:
       cpu: 100m
@@ -445,7 +473,7 @@ grafana:
       ephemeral-storage: 64Mi
     limits:
       cpu: 500m
-      memory: 512Mi
+      memory: 768Mi
       ephemeral-storage: 512Mi
   datasources:
     sources.yaml:

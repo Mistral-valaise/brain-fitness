@@ -25,14 +25,15 @@ Solo needs only compiled ES modules and CSS. The static and observed OpenShift r
 
 | Source | Responsibility | Boundary |
 | --- | --- | --- |
-| src/app.ts, lang.ts | Top-level phase, language, daily flow, storage migrations | Dispatch actions and release the outgoing activity |
-| src/game.ts, progress.ts | Generate exercises, adjust levels, compute local streaks | No I/O. Both Node and browser use the compiled question function |
-| src/studio.ts, puzzles.ts | Themes, sound preference, Orbit Merge and Sudoku | Boards persist per game and level |
-| src/lab.ts, breath.ts | N-back, ink-color tasks, elapsed breathing state, phase synthesis and wake lock | Monotonic time, explicit cleanup |
-| src/guide.ts, icons.ts | Help topics, Home, exercise clocks, SVG assets | No answers or room secrets in a guide |
-| src/room.ts | Lobby, share URL, heartbeat, active tasks, standings | Server snapshots replace authoritative state. Only selections remain local |
-| deploy/obs/rooms.mjs | Generate a shared list, validate actions, grade, rank, expire | One process, injected question generator and clock for tests |
-| src/signals.ts, deploy/obs/server.mjs | Consent, allowed static files, technical telemetry | Route room requests before telemetry handlers |
+| `src/app.ts`, `lang.ts`, `footer.ts`, `dom.ts` | Top-level phase, language, daily flow, domain filters, open-source footer, storage migrations | Safe escaping (`esc`/`textContent`), dispatch actions |
+| `src/game.ts`, `games-extra.ts`, `progress.ts` | Generate all 12 scored exercises, grade ordered/unordered answers, star ratings, 4-domain skill profile | Pure DOM-free logic shared by browser and Node |
+| `src/avatar.ts`, `profile.ts`, `qr.ts`, `podium.ts` | Kritzel-style SVG avatar builder, local anonymous profile, zero-dep ISO 18004 QR code, Top-3 animated podium | Zero external requests, zero tokens in QR/URL |
+| `src/studio.ts`, `puzzles.ts` | Themes, sound preference, Orbit Merge and Sudoku | Boards persist per game and level |
+| `src/lab.ts`, `breath.ts` | N-back, ink-color tasks, elapsed breathing state, phase synthesis and wake lock | Monotonic time, explicit cleanup |
+| `src/guide.ts`, `icons.ts` | Help topics for all 15 activities + rooms, Home, exercise clocks, inline SVG assets | No answers or room secrets in a guide |
+| `src/room.ts` | Kritzel-style lobby, multi-game playlist picker, live 12-game arena, SSE client + polling fallback, `sessionStorage` reconnect | Server snapshots replace authoritative state |
+| `deploy/obs/rooms.mjs`, `store.mjs`, `ratelimit.mjs` | Multi-session room engine, swappable `InMemoryRoomStore`, per-IP sliding-window rate limiter, salted `scrypt` passwords | Single-process today; `RoomStore` ready for Redis/DB later |
+| `src/signals.ts`, `deploy/obs/server.mjs` | Consent, synchronized asset allowlist (`deploy/assets.json`), CSP/security headers, `POST /room/stream` SSE, privacy-safe Prometheus room & runtime metrics | Room traffic bypasses OTLP traces/logs completely |
 
 ## Decisions and failure modes
 

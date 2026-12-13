@@ -3,132 +3,236 @@ import assert from "node:assert/strict";
 import { engine } from "./deploy/obs/rooms.mjs";
 import { question } from "./dist/game.js";
 
-function setup(game) {
+const AVATAR_A = { body: 1, eyes: 2, mouth: 3, accessory: 4 };
+const AVATAR_B = { body: 5, eyes: 1, mouth: 0, accessory: 2 };
+
+function setup(settings = { playlist: [2], questionsPerGame: 5 }) {
   let now = 1000;
-  const { handle } = engine(question, () => now);
-  const create = { action: "create", game, avatar: 1, name: "Lucía" };
-  const host = handle(create);
+  const events = [];
+  const eng = engine(question, () => now, {
+    onEvent: (name, detail) => events.push({ name, detail }),
+  });
+  const host = eng.handle({
+    action: "create",
+    name: "Lucía",
+    avatar: AVATAR_A,
+    settings,
+  });
   const { code } = host;
   const call = (player, action, data = {}) =>
-    handle({
+    eng.handle({
       code,
       token: player.token,
       action,
       run: player.run,
       step: player.step,
+      sessionIndex: player.sessionIndex,
       ...data,
     });
-  const join = (name) => handle({ code, name, action: "join", avatar: 2 });
-  return { host, join, call, advance: (n) => (now += n) };
+  const join = (name, extra = {}) =>
+    eng.handle({ code, name, action: "join", avatar: AVATAR_B, ...extra });
+  return { eng, host, join, call, advance: (n) => (now += n), events };
 }
-test("room limits, invitation, identity, authorization and expiry", () => {
-  const { host, join, call, advance } = setup(2);
-  assert.equal(call(host, "start").error, "invalid");
+
+function solveTask(game, q, state) {
+  if (q.warm) {
+    if (q.marks) state.marks = q.marks;
+    if (q.path) state.path = q.path;
+    if (q.symbols) state.symbols = q.symbols;
+    if (q.letter !== undefined) state.history.push(q.letter);
+    return [];
+  }
+  if (game === 0) return state.marks;
+  if (game === 1) return [q.arrows.indexOf(q.target)];
+  if (game === 2) {
+    const [x, op, y, , z] = q.prompt.split(" ");
+    return [op === "+" ? +x + +y : op === "−" ? +x - +y : +x * +y + Number(z)];
+  }
+  if (game === 3) {
+    const seq = q.prompt.split(" · ").slice(0, 5).map(Number);
+    const d1 = seq[1] - seq[0];
+    const d2 = seq[2] - seq[1];
+    const d3 = seq[3] - seq[2];
+    const d4 = seq[4] - seq[3];
+    if (d1 === d2 && d2 === d3) return [seq[4] + d1];
+    if (d2 - d1 === d3 - d2) return [seq[4] + (d4 + (d4 - d3))];
+    // Alternating pattern (level >= 7)
+    const step = (d4 - d2) / 2;
+    return [seq[4] + d3 + step];
+  }
+  if (game === 4) {
+    const [x, y, z] = q.prompt.match(/\d+/g).map(Number);
+    if (q.prompt.includes("(?")) return [z / y - x];
+    if (q.prompt.includes("×")) return [y / x];
+    return [y - x];
+  }
+  if (game === 5) {
+    const same = Number(q.letter === state.history.at(-q.level));
+    state.history.push(q.letter);
+    return [same];
+  }
+  if (game === 6) return [q.color];
+  if (game === 7) {
+    const total = q.numbers.length;
+    return Array.from({ length: total }, (_, i) =>
+      q.numbers.indexOf(q.dir === 1 ? i + 1 : total - i),
+    );
+  }
+  if (game === 8) return q.reverse ? [...state.path].reverse() : [...state.path];
+  if (game === 9) return [q.oddIndex];
+  if (game === 10) return [q.go ? 1 : 0];
+  if (game === 11) {
+    const res = [];
+    state.symbols.forEach((s, i) => {
+      if (s === q.targetSymbol) res.push(i);
+    });
+    return res;
+  }
+  return [0];
+}
+
+test("room codes, limits, password, lock, spectators, kick, host transfer and reconnect", () => {
+  const { eng, host, join, call, advance } = setup();
+  assert.match(host.code, /^[A-Z2-9]{6}$/);
+  assert.equal(call(host, "start").error, "invalid"); // needs >=2 players
   assert.equal(join("lucía").error, "name");
   assert.equal(join("<bad>").error, "name");
   assert.equal(call({ token: "wrong" }, "poll").error, "gone");
-  const guest = join("Ben");
+
+  // Password protection
+  let h = call(host, "password", { password: "secret" });
+  assert.equal(h.settings.hasPassword, true);
+  assert.equal(JSON.stringify(h).includes("secret"), false);
+  assert.equal(join("Ben").error, "password");
+  assert.equal(join("Ben", { password: "wrong" }).error, "password");
+  const guest = join("Ben", { password: "secret" });
+  assert.equal(guest.players.length, 2);
   assert.equal(JSON.stringify(guest).includes(host.token), false);
-  assert.equal(call(guest, "start").error, "invalid");
-  for (let i = 0; i < 6; i++) assert.equal(join("P" + i).players.length, i + 3);
-  assert.equal(join("full").error, "full");
+
+  // Lock room
+  call(host, "settings", { settings: { ...host.settings, locked: true } });
+  assert.equal(join("LockedOut", { password: "secret" }).error, "locked");
+  call(host, "settings", { settings: { ...host.settings, locked: false } });
+
+  // Spectator toggle prevents starting with only 1 active player
+  call(guest, "role", { role: "spectator" });
+  assert.equal(call(host, "start").error, "invalid");
+  call(guest, "role", { role: "player" });
+
+  // Reconnect via resume
+  const resumed = eng.handle({ action: "resume", code: host.code, token: guest.token });
+  assert.equal(resumed.selfId, guest.selfId);
+
+  // Kick player
+  const extra = join("Cara", { password: "secret" });
+  assert.equal(call(guest, "kick", { targetId: extra.selfId }).error, "invalid");
+  const afterKick = call(host, "kick", { targetId: extra.selfId });
+  assert.equal(afterKick.players.length, 2);
+  assert.equal(call(extra, "poll").error, "gone");
+
+  // Host departure transfers host to earliest remaining participant
   call(host, "leave");
   assert.equal(call(guest, "poll").host, true);
+
+  // Presence expiry
   advance(90001);
   assert.equal(call(guest, "poll").error, "gone");
 });
-for (let game = 0; game < 7; game++)
-  test("same start and task, server-scored progression " + game, () => {
-    const { host, join, call, advance } = setup(game);
+
+for (let game = 0; game < 12; game++) {
+  test("shared tasks & server grading across discipline " + game, () => {
+    const { host, join, call, advance } = setup({
+      playlist: [game],
+      difficulty: "easy",
+      questionsPerGame: 5,
+    });
     const guest = join("Alex");
     let a = call(host, "start");
+    assert.equal(a.phase, "countdown");
     assert.equal(a.task, null);
     assert.equal(call(a, "answer", { choice: [1] }).error, "stale");
     assert.equal(join("Late").error, "full");
     advance(3000);
     a = call(host, "poll");
     let b = call(guest, "poll");
-    let history = [],
-      marks = [],
-      completed = 0;
+    assert.equal(a.phase, "playing");
+    const stA = { history: [], marks: [], path: [], symbols: [] };
+    const stB = { history: [], marks: [], path: [], symbols: [] };
+    let graded = 0;
     while (a.task) {
-      const q = a.task;
-      assert.deepEqual(q, b.task);
-      assert.ok(!("answers" in q));
-      if (q.marks) marks = q.marks;
-      let choice = [];
-      if (!q.warm) {
-        completed++;
-        if (game === 0) choice = marks;
-        else if (game === 1) choice = [q.arrows.indexOf(q.target)];
-        else if (game === 2) {
-          const [x, op, y, , z] = q.prompt.split(" ");
-          choice = [
-            op === "+" ? +x + +y : op === "−" ? x - y : x * y + Number(z),
-          ];
-        } else if (game === 3) {
-          const seq = q.prompt.split(" · ").slice(0, 5).map(Number);
-          choice = [
-            seq[4] +
-              (q.level === 1
-                ? seq[1] - seq[0]
-                : q.level === 2
-                  ? 2 * (seq[4] - seq[3]) - (seq[3] - seq[2])
-                  : seq[3] - seq[2] + 16),
-          ];
-        } else if (game === 4) {
-          const [x, y, z] = q.prompt.match(/\d+/g).map(Number);
-          choice = [q.level === 1 ? y - x : q.level === 2 ? y / x : z / y - x];
-        } else if (game === 5)
-          choice = [Number(q.letter === history.at(-q.level))];
-        else choice = [q.color];
-      }
-      history.push(q.letter);
+      assert.deepEqual(a.task, b.task);
+      assert.ok(!("answers" in a.task));
+      const choiceA = solveTask(game, a.task, stA);
+      const choiceB = solveTask(game, b.task, stB);
+      if (!a.task.warm) graded++;
       const old = a;
-      advance(100);
-      a = call(a, "answer", { choice });
-      assert.equal(call(old, "answer", { choice }).error, "stale");
-      advance(5);
-      b = call(b, "answer", { choice });
-      assert.ok(completed <= 15);
+      advance(80);
+      a = call(a, "answer", { choice: choiceA });
+      assert.equal(call(old, "answer", { choice: choiceA }).error, "stale");
+      advance(20);
+      b = call(b, "answer", { choice: choiceB });
     }
-    assert.equal(completed, 15);
-    assert.equal(b.players[0].level, 3);
-    assert.equal(b.players[0].name, host.players[0].name);
-    assert.equal(call(a, "again").started, false);
+    assert.equal(graded, 5);
+    assert.equal(b.phase, "results");
+    assert.equal(b.players[0].correct, 5);
+    assert.equal(b.players[0].name, "Lucía"); // faster earns higher points
+    assert.equal(call(a, "again").phase, "lobby");
   });
-test("four of five advances, accuracy precedes elapsed time, rematch rejects stale turns", () => {
-  const { host, join, call, advance } = setup(6);
+}
+
+test("multi-game playlist session flow, intermission, SSE push and podium scores", () => {
+  const { eng, host, join, call, advance, events } = setup({
+    playlist: [6, 9, 10],
+    difficulty: "medium",
+    questionsPerGame: 5,
+    scoring: "points",
+  });
   const guest = join("Zoé");
-  const third = join("Tom");
-  const first = call(host, "start");
-  advance(3000);
-  function play(player, hits) {
-    let state = call(player, "poll");
-    for (const hit of hits) {
-      const color = state.task.color;
-      advance(50);
-      state = call(state, "answer", {
-        choice: [hit ? color : (color + 1) % 4],
-      });
+
+  const pushed = [];
+  const unsub = eng.subscribe(host.code, guest.token, (snap) => pushed.push(snap));
+  assert.ok(pushed.length >= 1);
+
+  let a = call(host, "start");
+  let b = call(guest, "poll");
+
+  for (let sIdx = 0; sIdx < 3; sIdx++) {
+    assert.equal(a.sessionIndex, sIdx);
+    advance(3000);
+    a = call(a, "poll");
+    b = call(b, "poll");
+    const g = a.game;
+    const stA = { history: [] };
+    const stB = { history: [] };
+    while (a.task) {
+      const ca = solveTask(g, a.task, stA);
+      const cb = solveTask(g, b.task, stB);
+      advance(100);
+      a = call(a, "answer", { choice: ca });
+      // Guest misses one question in game 2 so Lucía clearly wins
+      const wrongB = sIdx === 1 && b.step === 0 ? [(cb[0] + 1) % 4] : cb;
+      advance(100);
+      b = call(b, "answer", { choice: wrongB });
     }
-    assert.equal(state.task, null);
-    return state;
+    if (sIdx < 2) {
+      assert.equal(b.phase, "intermission");
+      // Host can skip intermission on first break; second break auto-advances after 8s
+      if (sIdx === 0) {
+        a = call(a, "next_session");
+      } else {
+        advance(8000);
+        eng.tick();
+        a = call(a, "poll");
+      }
+    }
   }
-  play(guest, [1, 1, 1, 0, 0]);
-  play(third, [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]);
-  const last = play(host, [1, 1, 1, 1, 0, 1, 1, 1, 0, 0]);
-  assert.deepEqual(
-    last.players.map((p) => [p.name, p.level]),
-    [
-      ["Lucía", 1],
-      ["Tom", 1],
-      ["Zoé", 0],
-    ],
-  );
-  call(last, "again");
-  const next = call(host, "start");
-  advance(3000);
-  assert.equal(call(first, "answer", { choice: [0] }).error, "stale");
-  assert.equal(call(next, "poll").task.turn, 1);
+
+  assert.equal(b.phase, "results");
+  assert.equal(b.players[0].name, "Lucía");
+  assert.equal(b.players[0].correct, 15);
+  assert.equal(b.players[0].sessionScores.length, 3);
+  assert.ok(b.players[0].points > b.players[1].points);
+  assert.equal(events.some((e) => e.name === "session_complete" && e.detail.mode === "playlist"), true);
+  assert.ok(pushed.length > 5);
+  unsub();
 });

@@ -27,8 +27,11 @@ Use stable IDs in PRs. Checked means implemented with the evidence listed. It do
 - [ ] QA-02 · Accessibility. Test VoiceOver and TalkBack, 200% zoom, keyboard-only lobby and reduced motion in both themes. Review all translations with fluent users. Address focus loss on DOM replacement.
 - [ ] OPS-01 · Sandbox operator. Deploy to a dedicated namespace. Open the public route on two devices, test eight participants, host loss, delayed polls, rematch and restart. Verify probes, Grafana and rollback. Record sanitized evidence.
 - [ ] OPS-02 · Reliability. Validate both 28-day rules with known inputs, no traffic and counter resets. Confirm alerts and attribution in the running stack.
-- [ ] OPS-03 · Observability. Add low-cardinality room action counters and latency histograms excluding private fields. Define successful join and answer denominators, test rate-limit effects and propose a separate room SLO after load testing.
-- [ ] SEC-01 · Before wider exposure. Add fair per-client limits and ingress controls, test exhaustion and recovery and review anonymous moderation. Pick a project license with the owner.
+- [x] OPS-03 · Observability. Added low-cardinality room gauges (`bf_rooms_active`, `bf_room_players_active`, `bf_room_streams_active`), action counters/histograms (`bf_room_actions_total`, `bf_room_action_duration_seconds`), rate-limit rejections, Node RSS/heap gauges, 3rd 28-day SLO (`rooms >= 99.0%`), `BrainFitnessHighMemory` alert, and 4th Grafana dashboard (`bf-rooms`). Verified in `tests/telemetry.py`, `tests/manifests.py` and `tests/slo.py`.
+- [x] SEC-01 · Per-client sliding-window rate limiting (`deploy/obs/ratelimit.mjs`), strict CSP/HTTP security headers, salted `scrypt` room passwords, MIT `LICENSE`. Verified in `extra.test.js` and `tests/telemetry.py`.
+- [x] GAME-03 · Spatial Trail (Corsi Block, forward & reverse from level 6+) plus Schulte Grid, Color Shade, Reflex Go/No-Go and Memory Pairs (`src/games-extra.ts`). Verified in `game.test.js` and `rooms.test.js`.
+- [x] ROOM-04 · Reconnect across reloads via tab `sessionStorage` (`resume` action within 90s presence window) + realtime SSE over `POST /room/stream` without URL tokens. Verified in `rooms.test.js` and `tests/rooms.py`.
+- [x] ROOM-05 · Kritzel-style Training Rooms 2.0 (Avatar Builder, 6-char codes, local SVG QR code, 1–6 game playlist, spectator toggle, lock/password, kick, Top-3 animated podium). See [Spec 006](006-multi-game-rooms.md).
 
 ## Next proposals, pending product decisions
 

@@ -1,0 +1,23 @@
+[
+  "index.html",
+  "style.css",
+  "app.js",
+  "avatar.js",
+  "breath.js",
+  "dom.js",
+  "footer.js",
+  "game.js",
+  "games-extra.js",
+  "guide.js",
+  "icons.js",
+  "lab.js",
+  "lang.js",
+  "podium.js",
+  "profile.js",
+  "progress.js",
+  "puzzles.js",
+  "qr.js",
+  "room.js",
+  "signals.js",
+  "studio.js"
+]
