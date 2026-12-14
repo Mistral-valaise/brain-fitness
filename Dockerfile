@@ -8,6 +8,11 @@ RUN npm run build
 FROM node:24-alpine
 WORKDIR /app
 ENV WEB_ROOT=/app/dist PORT=8080 TELEMETRY=off GAME_EVENTS=false
+# The runtime has zero npm dependencies; remove bundled package managers so
+# unused npm/tar modules do not ship in the final image.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=build /build/dist/ dist/
 COPY deploy/assets.json deploy/
 COPY deploy/obs/*.mjs deploy/obs/
