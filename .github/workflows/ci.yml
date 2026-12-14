@@ -6,12 +6,13 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: npm ci
       - run: npm test
+      - run: node scripts/release-prepare.mjs --check
       - run: python3 tests/telemetry.py
       - run: bash -n deploy/run.sh
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
@@ -26,13 +27,13 @@ jobs:
           source "$RUNNER_TEMP/checks/bin/activate"
           python3 -m pip install PyYAML==6.0.3
           bash deploy/observed.sh render | python3 tests/manifests.py
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:
           version: v4.3.1
       - run: bash scripts/check-chart.sh
       - name: Check Helm 4 OpenShift security contexts
         run: OFFLINE=true bash deploy/observed.sh render | "$RUNNER_TEMP/checks/bin/python" tests/manifests.py
-      - name: Check consent and mobile training
+      - name: Check consent, drain race, and mobile training
         run: |
           source "$RUNNER_TEMP/checks/bin/activate"
           python3 -m pip install playwright==1.56.0
@@ -43,33 +44,3 @@ jobs:
           python3 tests/signals.py
           python3 tests/rooms.py
           python3 tests/browser.py
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v1.0.0'
-    needs: test
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      packages: write
-    env:
-      IMAGE: ghcr.io/mistral-valaise/brain-fitness
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-      - name: Require a reviewed main revision and matching package version
-        run: |
-          git merge-base --is-ancestor HEAD origin/main
-          test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
-      - name: Publish image, chart and GitHub release
-        run: |
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx create --use
-          docker buildx build --platform linux/amd64,linux/arm64 --sbom=true --provenance=true --push -t "$IMAGE:1.0.0" .
-          docker buildx imagetools inspect "$IMAGE:1.0.0" | tee image.txt
-          grep -q linux/arm64 image.txt
-          grep -q linux/amd64 image.txt
-          helm package deploy/helm/brain-fitness
-          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          helm push brain-fitness-1.0.0.tgz oci://ghcr.io/mistral-valaise/charts
-          gh release create v1.0.0 --verify-tag --generate-notes image.txt brain-fitness-1.0.0.tgz

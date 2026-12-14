@@ -3,6 +3,22 @@ set -euo pipefail
 chart=deploy/helm/brain-fitness
 helm lint "$chart"
 if helm template game "$chart" --set requireDigest=true >/dev/null 2>&1; then exit 1; fi
-helm template game "$chart" --set requireDigest=true \
-  --set image=ghcr.io/mistral-valaise/brain-fitness@sha256:$(printf 'a%.0s' {1..64}) \
-  --set otlp=http://otel.monitoring.svc:4318 | grep 'port: 9091'
+digest="ghcr.io/mistral-valaise/brain-fitness@sha256:$(printf 'a%.0s' {1..64})"
+rendered=$(helm template game "$chart" --set requireDigest=true \
+  --set "image=$digest" \
+  --set otlp=http://otel.monitoring.svc:4318 \
+  --set drainGate.enabled=true)
+echo "$rendered" | grep -q 'port: 9091'
+echo "$rendered" | grep -q 'argocd.argoproj.io/hook: PreSync'
+echo "$rendered" | grep -q 'readOnlyRootFilesystem: true'
+echo "$rendered" | grep -q 'replicas: 1'
+
+# OpenShift compatibility check: no fixed runAsUser/runAsGroup when openShift=true
+oc_rendered=$(helm template game "$chart" --set requireDigest=true \
+  --set "image=$digest" \
+  --set openShift=true \
+  --set drainGate.enabled=true)
+if echo "$oc_rendered" | grep -Eq 'runAsUser:|runAsGroup:'; then
+  echo "ERROR: OpenShift mode must not hardcode runAsUser or runAsGroup" >&2
+  exit 1
+fi

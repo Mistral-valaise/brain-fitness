@@ -1,0 +1,91 @@
+{{- if .Values.drainGate.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: brain-fitness-drain-gate
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ add (int .Values.drainGate.timeoutSeconds) 30 }}
+  template:
+    metadata:
+      labels:
+        app: brain-fitness-drain-gate
+        app.kubernetes.io/component: drain-gate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        {{- if not .Values.openShift }}
+        runAsUser: 1000
+        runAsGroup: 1000
+        {{- end }}
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: drain-gate
+          image: {{ .Values.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - name: DRAIN_BASE_URL
+              value: "http://brain-fitness:9091"
+            - name: DRAIN_TIMEOUT_SEC
+              value: {{ .Values.drainGate.timeoutSeconds | quote }}
+            - name: DRAIN_POLL_SEC
+              value: {{ .Values.drainGate.pollIntervalSeconds | quote }}
+          command:
+            - node
+            - -e
+            - |
+              const base = process.env.DRAIN_BASE_URL;
+              const timeoutMs = Math.min(1800, Math.max(10, Number(process.env.DRAIN_TIMEOUT_SEC || 1800))) * 1000;
+              const pollMs = Math.max(1, Number(process.env.DRAIN_POLL_SEC || 5)) * 1000;
+              const deadline = Date.now() + timeoutMs;
+              let locked = false;
+              async function req(method, path, body) {
+                const r = await fetch(base + path, {
+                  method,
+                  headers: body ? { "content-type": "application/json" } : undefined,
+                  body: body ? JSON.stringify(body) : undefined,
+                  signal: AbortSignal.timeout(4000),
+                });
+                if (!r.ok) throw new Error(path + " HTTP " + r.status);
+                return r.json();
+              }
+              async function unlock() {
+                if (!locked) return;
+                locked = false;
+                try { await req("POST", "/internal/drain/unlock"); } catch {}
+              }
+              process.on("SIGTERM", async () => { await unlock(); process.exit(1); });
+              process.on("SIGINT", async () => { await unlock(); process.exit(1); });
+              (async () => {
+                // Fail closed if current state is unknown or unreachable
+                const initial = await req("GET", "/internal/drain");
+                if (typeof initial.activeRooms !== "number") throw new Error("Unknown drain state");
+                const state = await req("POST", "/internal/drain/lock", { ttlMs: timeoutMs, reason: "argocd-presync" });
+                locked = true;
+                if (state.safeToRollout) process.exit(0);
+                while (Date.now() < deadline) {
+                  await new Promise((r) => setTimeout(r, pollMs));
+                  const st = await req("GET", "/internal/drain");
+                  if (!st.draining) throw new Error("Drain lock expired or was released");
+                  if (st.safeToRollout) process.exit(0);
+                }
+                await unlock();
+                console.error("Deferred rollout: active rooms remained past timeout");
+                process.exit(1);
+              })().catch(async (err) => {
+                await unlock();
+                console.error("Deferred rollout (fail closed):", err.message);
+                process.exit(1);
+              });
+          resources:
+            requests: {cpu: 20m, memory: 48Mi}
+            limits: {cpu: 100m, memory: 96Mi}
+{{- end }}

@@ -42,3 +42,6 @@ Use stable IDs in PRs. Checked means implemented with the evidence listed. It do
 - [ ] ROOM-04 · Reconnect across reloads. Define a revocable, short-lived resume credential, expiry and device-sharing semantics before persisting anything.
 
 - [ ] OPS-04 · [Standalone release](006-release.md). Run scripts/check-chart.sh under Helm 3 and 4 and scripts/smoke.sh. Record tag, platform digests, device results and rollback per [release guide](../release.md).
+- [x] OPS-05 · Drain-safe single-replica rollouts. Internal-only `/internal/drain*` endpoints on port `9091`, atomic HTTP `503` rejection of new rooms during drain while preserving active rooms, explicit leave, 90s reconnect/cleanup, 30-minute lock auto-release, OpenShift `openShift=true` chart profile, and optional Argo CD `PreSync` drain-gate hook. Verified in `rooms.test.js`, `tests/telemetry.py`, `tests/rooms.py`, and `scripts/check-chart.sh`. See [007-drain-and-release](007-drain-and-release.md).
+- [x] REL-01 · Calculated semantic release & supply-chain pipeline (`scripts/release-prepare.mjs`, `scripts/release.mjs`, `scripts/release.test.js`, `.github/workflows/prepare-release.yml`, `.github/workflows/release.yml`). Verified via `npm test` and `node scripts/release-prepare.mjs --check`.
+- [x] MEDIA-01 · Repeatable two-browser multiplayer promo capture and ffmpeg render pipeline (`scripts/promo/`).

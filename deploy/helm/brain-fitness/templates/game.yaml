@@ -14,8 +14,10 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        {{- if not .Values.openShift }}
         runAsUser: 1000
         runAsGroup: 1000
+        {{- end }}
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: game
@@ -28,6 +30,7 @@ spec:
             - {name: TELEMETRY, value: {{ ternary "on" "off" (ne .Values.otlp "") | quote }}}
             - {name: OTLP, value: {{ .Values.otlp | quote }}}
             - {name: GAME_EVENTS, value: "false"}
+            - {name: DRAIN_CONTROL, value: "on"}
           ports:
             - {name: http, containerPort: 8080}
             - {name: metrics, containerPort: 9091}
@@ -48,7 +51,7 @@ spec:
   selector: {app: brain-fitness}
   ports:
     - {name: http, port: 8080, targetPort: http}
-    {{- if .Values.otlp }}
+    {{- if or .Values.otlp .Values.drainGate.enabled }}
     - {name: metrics, port: 9091, targetPort: metrics}
     {{- end }}
 ---
@@ -67,6 +70,11 @@ spec:
     - from:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
           podSelector: {matchLabels: {app: otel}}
+      ports: [{port: 9091, protocol: TCP}]
+    {{- end }}
+    {{- if .Values.drainGate.enabled }}
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/component: drain-gate}}
       ports: [{port: 9091, protocol: TCP}]
     {{- end }}
 ---

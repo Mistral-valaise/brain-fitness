@@ -148,6 +148,7 @@ function observeRoomAction(action, outcome, seconds) {
 
 function metrics() {
   const st = roomEngine.stats();
+  const drain = roomEngine.drainStatus();
   const mem = process.memoryUsage();
   const lines = [
     "# TYPE bf_web_requests_total counter",
@@ -173,6 +174,8 @@ function metrics() {
     "bf_ready_seconds_count " + counts.ready,
     "# TYPE bf_rooms_active gauge",
     `bf_rooms_active ${st.rooms}`,
+    "# TYPE bf_drain_active gauge",
+    `bf_drain_active ${drain.draining ? 1 : 0}`,
     "# TYPE bf_room_players_active gauge",
     `bf_room_players_active ${st.players}`,
     "# TYPE bf_room_streams_active gauge",
@@ -395,6 +398,10 @@ async function handleRoomPost(req, res) {
     const result = roomEngine.handle(body);
     const outcome = result?.error ? "rejected" : "ok";
     observeRoomAction(action, outcome, (performance.now() - start) / 1000);
+    if (result?.error === "draining") {
+      res.setHeader("Retry-After", "30");
+      return res.writeHead(503).end(JSON.stringify(result));
+    }
     res.end(JSON.stringify(result));
   } catch {
     observeRoomAction(action, "error", (performance.now() - start) / 1000);
@@ -459,6 +466,7 @@ http
     const path = (req.url || "/").split("?")[0];
     if (path === "/room") return void handleRoomPost(req, res);
     if (path === "/room/stream") return void handleRoomStream(req, res);
+    if (path.startsWith("/internal/")) return res.writeHead(404).end();
     if (path === "/healthz") {
       res.setHeader("Cache-Control", "no-store");
       return res.end("ok");
@@ -561,11 +569,35 @@ http
   })
   .listen(Number(process.env.PORT || 8080));
 
-if (observed)
+async function handleInternal(req, res) {
+  const path = (req.url || "/").split("?")[0];
+  res.setHeader("Cache-Control", "no-store");
+  if (observed && req.method === "GET" && path === "/metrics") {
+    res.setHeader("Content-Type", "text/plain; version=0.0.4");
+    return res.end(metrics());
+  }
+  if (req.method === "GET" && path === "/internal/drain") {
+    res.setHeader("Content-Type", "application/json");
+    return res.end(JSON.stringify(roomEngine.drainStatus()));
+  }
+  if (req.method === "POST" && path === "/internal/drain/lock") {
+    res.setHeader("Content-Type", "application/json");
+    let opts = {};
+    if (Number(req.headers["content-length"] || 0) > 0) {
+      const parsed = await readJsonBounded(req, MAX_ROOM_BYTES);
+      if (parsed.status !== 200) return res.writeHead(parsed.status).end("{}");
+      if (parsed.data && typeof parsed.data === "object") opts = parsed.data;
+    }
+    return res.end(JSON.stringify(roomEngine.lockDrain(opts)));
+  }
+  if (req.method === "POST" && path === "/internal/drain/unlock") {
+    res.setHeader("Content-Type", "application/json");
+    return res.end(JSON.stringify(roomEngine.unlockDrain()));
+  }
+  return res.writeHead(404).end();
+}
+
+if (observed || process.env.DRAIN_CONTROL !== "off")
   http
-    .createServer((req, res) => {
-      if (req.url !== "/metrics") return res.writeHead(404).end();
-      res.setHeader("Content-Type", "text/plain; version=0.0.4");
-      res.end(metrics());
-    })
+    .createServer((req, res) => void handleInternal(req, res))
     .listen(Number(process.env.METRICS_PORT || 9091));
