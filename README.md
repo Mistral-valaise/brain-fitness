@@ -1,5 +1,7 @@
 # Brain Fitness
 
+[Standalone container and Helm release guide](docs/release.md) · [OpenShift observability](deploy/OBSERVABILITY.md)
+
 Open-source cognitive training — play solo across **15 activities** or invite **2–8 players** into a live **multi-game training room**. Available in German, English, French and Spanish. Anonymous-first, no account required, ad-free, MIT licensed. Scores describe game performance only.
 
 Created by [Mistral N](https://mistraln.de/).

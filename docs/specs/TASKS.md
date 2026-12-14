@@ -40,3 +40,5 @@ Use stable IDs in PRs. Checked means implemented with the evidence listed. It do
 - [ ] GAME-03 · Spatial trail. Replay a path across SVG stars, then reverse it on harder stages. Test path order and provide a non-motion mode.
 - [ ] GAME-04 · Cooperative winter relay. Each guest completes a different five-question station to illuminate a shared constellation. Agree dropout and team scoring rules first. Keep breathing outside competition.
 - [ ] ROOM-04 · Reconnect across reloads. Define a revocable, short-lived resume credential, expiry and device-sharing semantics before persisting anything.
+
+- [ ] OPS-04 · [Standalone release](006-release.md). Run scripts/check-chart.sh under Helm 3 and 4 and scripts/smoke.sh. Record tag, platform digests, device results and rollback per [release guide](../release.md).

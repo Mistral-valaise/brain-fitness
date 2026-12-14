@@ -1,0 +1,9 @@
+**
+!package*.json
+!tsconfig.json
+!src/
+!src/**
+!deploy/
+!deploy/assets.json
+!deploy/obs/
+!deploy/obs/*.mjs

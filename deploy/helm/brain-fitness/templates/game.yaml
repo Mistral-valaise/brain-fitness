@@ -1,0 +1,85 @@
+{{- if and .Values.requireDigest (not (regexMatch "^ghcr[.]io/mistral-valaise/brain-fitness@sha256:[a-f0-9]{64}$" .Values.image)) }}
+{{- fail "Pin the multi-platform image by digest" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: brain-fitness}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: brain-fitness}}
+  template:
+    metadata: {labels: {app: brain-fitness}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: game
+          image: {{ .Values.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: TELEMETRY, value: {{ ternary "on" "off" (ne .Values.otlp "") | quote }}}
+            - {name: OTLP, value: {{ .Values.otlp | quote }}}
+            - {name: GAME_EVENTS, value: "false"}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9091}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: brain-fitness}
+spec:
+  selector: {app: brain-fitness}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    {{- if .Values.otlp }}
+    - {name: metrics, port: 9091, targetPort: metrics}
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: brain-fitness}
+spec:
+  podSelector: {matchLabels: {app: brain-fitness}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: traefik}}
+      ports: [{port: 8080, protocol: TCP}]
+    {{- if .Values.otlp }}
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+          podSelector: {matchLabels: {app: otel}}
+      ports: [{port: 9091, protocol: TCP}]
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: brain-fitness}
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ required "Set a private host" .Values.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: brain-fitness, port: {number: 8080}}
