@@ -1,0 +1,4 @@
+host: brainfitness.home.arpa
+image: ghcr.io/mistral-valaise/brain-fitness:1.0.0
+requireDigest: false
+otlp: ""
