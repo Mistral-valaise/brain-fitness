@@ -466,6 +466,7 @@ http
     const path = (req.url || "/").split("?")[0];
     if (path === "/room") return void handleRoomPost(req, res);
     if (path === "/room/stream") return void handleRoomStream(req, res);
+    if (path.startsWith("/internal/")) return res.writeHead(404).end();
     if (path === "/healthz") {
       res.setHeader("Cache-Control", "no-store");
       return res.end("ok");

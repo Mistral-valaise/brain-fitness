@@ -20,7 +20,7 @@ class Receiver(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
 
-with http.server.HTTPServer(("127.0.0.1", 0), Receiver) as collector:
+with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as collector:
     threading.Thread(target=collector.serve_forever, daemon=True).start()
     env = dict(os.environ, PORT="18080", METRICS_PORT="19091", WEB_ROOT="dist",
                OTLP=f"http://127.0.0.1:{collector.server_port}")
@@ -74,18 +74,14 @@ with http.server.HTTPServer(("127.0.0.1", 0), Receiver) as collector:
         assert "Secret" not in metrics_text
         assert created["code"] not in metrics_text
 
-        # Verify drain endpoints are strictly internal-only (404 on public port 8080)
+        # Verify drain endpoints are strictly internal-only (404 on public port 8080, zero OTLP leakage)
         for bad_path in ("/internal/drain", "/internal/drain/lock", "/internal/drain/unlock"):
             try:
                 urllib.request.urlopen(f"http://127.0.0.1:18080{bad_path}", timeout=2)
                 raise AssertionError(f"Public port exposed {bad_path}")
             except HTTPError as error:
                 assert error.code == 404
-        # Drain the 3 unmatched 404 spans/logs emitted by the public port checks above
-        for _ in range(6):
-            _, body_sig = signals.get(timeout=2)
-            assert "internal/drain" not in json.dumps(body_sig)
-        assert signals.empty(), "Unexpected OTLP signals before internal drain checks"
+        assert signals.empty(), "Internal drain probes must not reach OTLP"
 
         # Lock drain on internal port 9091 while room is active -> new rooms get 503
         lock_req = urllib.request.Request(
