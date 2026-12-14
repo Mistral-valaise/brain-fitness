@@ -236,3 +236,67 @@ test("multi-game playlist session flow, intermission, SSE push and podium scores
   assert.ok(pushed.length > 5);
   unsub();
 });
+
+test("GAME-01/02/04: drain lock blocks new rooms atomically while preserving active rooms, reconnects, explicit leave and 90s cleanup", () => {
+  let clock = 50_000;
+  const eng = engine(question, () => clock);
+
+  // Idle drain is immediately safe
+  const idleLock = eng.lockDrain({ ttlMs: 60_000, reason: "test-idle" });
+  assert.equal(idleLock.draining, true);
+  assert.equal(idleLock.safeToRollout, true);
+  assert.equal(eng.handle({ action: "create", name: "Blocked", avatar: 0 }).error, "draining");
+
+  // Unlocking restores room creation immediately
+  const unlocked = eng.unlockDrain();
+  assert.equal(unlocked.draining, false);
+  assert.equal(unlocked.safeToRollout, false);
+
+  // Create active room with two players
+  const host = eng.handle({ action: "create", name: "Mila", avatar: 1, game: 2 });
+  assert.ok(host.code && host.token);
+  const guest = eng.handle({ action: "join", code: host.code, name: "Leo", avatar: 2 });
+  assert.ok(guest.token);
+
+  // Lock drain while room is active
+  const locked = eng.lockDrain({ reason: "argocd-presync" });
+  assert.equal(locked.draining, true);
+  assert.equal(locked.activeRooms, 1);
+  assert.equal(locked.safeToRollout, false);
+
+  // Race: creating a new room fails atomically
+  assert.equal(eng.handle({ action: "create", name: "NewHost", avatar: 3 }).error, "draining");
+
+  // Existing players can still update settings, start, resume within 90s, and explicitly leave
+  const resumed = eng.handle({ action: "resume", code: host.code, token: guest.token });
+  assert.equal(resumed.code, host.code);
+  const updated = eng.handle({ action: "settings", code: host.code, token: host.token, settings: { difficulty: "easy" } });
+  assert.equal(updated.settings.difficulty, "easy");
+
+  // Guest leaves explicitly; room still active with host
+  assert.equal(eng.handle({ action: "leave", code: host.code, token: guest.token }).left, true);
+  assert.equal(eng.drainStatus().safeToRollout, false);
+
+  // Host leaves explicitly -> room deleted -> safeToRollout flips true
+  assert.equal(eng.handle({ action: "leave", code: host.code, token: host.token }).left, true);
+  assert.equal(eng.drainStatus().activeRooms, 0);
+  assert.equal(eng.drainStatus().safeToRollout, true);
+
+  // Verify 90s inactivity cleanup clears abandoned room during drain
+  eng.unlockDrain();
+  const abandoned = eng.handle({ action: "create", name: "Idle", avatar: 4 });
+  assert.ok(abandoned.code);
+  eng.lockDrain({ ttlMs: 1_800_000 });
+  assert.equal(eng.drainStatus().safeToRollout, false);
+  clock += 90_001;
+  assert.equal(eng.drainStatus().activeRooms, 0);
+  assert.equal(eng.drainStatus().safeToRollout, true);
+
+  // Verify 30-minute lock TTL auto-releases (GAME-04)
+  eng.unlockDrain();
+  const capped = eng.lockDrain({ ttlMs: 9_999_999 });
+  assert.equal(capped.lockExpiresAt - clock, 1_800_000);
+  clock += 1_800_001;
+  assert.equal(eng.drainStatus().draining, false);
+  assert.ok(eng.handle({ action: "create", name: "AfterExpiry", avatar: 0 }).code);
+});

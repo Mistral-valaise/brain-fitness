@@ -1,0 +1,333 @@
+name: Release
+
+# Release by promotion (REL-01..04):
+# Push to main builds linux/amd64 + linux/arm64 once as sha-<commit>, tests, scans, signs, and updates edge.
+# Tag vX.Y.Z promotes that exact verified digest, verifies anonymous digest pull, pushes the OCI Helm chart, and creates the GitHub Release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image: ${{ steps.plan.outputs.image }}
+      version: ${{ steps.plan.outputs.version }}
+      build_version: ${{ steps.plan.outputs.build_version }}
+      tags: ${{ steps.plan.outputs.tags }}
+      release: ${{ steps.plan.outputs.release }}
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Verify synchronized versions and plan release
+        id: plan
+        run: |
+          node scripts/release-prepare.mjs --check
+          node scripts/release.mjs plan
+      - name: Require tagged commit on main
+        if: steps.plan.outputs.release == 'true'
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main'
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Resolve immutable image digest for tagged commit
+        id: image
+        if: steps.plan.outputs.release == 'true'
+        env:
+          IMAGE: ${{ steps.plan.outputs.image }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          digest="$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
+          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  gates:
+    name: Unit, integration, browser, and Helm gates
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: python3 tests/telemetry.py
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+        with:
+          version: v3.18.6
+      - run: bash scripts/check-chart.sh
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+        with:
+          version: v4.3.1
+      - run: bash scripts/check-chart.sh
+      - name: Playwright browser and drain-race verification
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pw"
+          source "$RUNNER_TEMP/pw/bin/activate"
+          python3 -m pip install playwright==1.56.0
+          python3 -m playwright install --with-deps chromium
+          GAME_EVENTS=true WEB_ROOT=dist OTLP=http://127.0.0.1:4318 node deploy/obs/server.mjs &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          python3 tests/signals.py
+          python3 tests/rooms.py
+          python3 tests/browser.py
+
+  build:
+    name: Build multi-arch sha-<commit>
+    needs: [plan, gates]
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ needs.plan.outputs.image }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.title=Brain Fitness
+            org.opencontainers.image.description=Single-replica cognitive training and live multiplayer room server
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.plan.outputs.build_version }}
+            org.opencontainers.image.licenses=MIT
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Verify both architectures in index
+        env:
+          IMAGE: ${{ needs.plan.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect "$IMAGE@$DIGEST" | tee index.txt
+          grep -q linux/amd64 index.txt
+          grep -q linux/arm64 index.txt
+
+  container-smoke:
+    name: Container smoke test on exact digest
+    needs: [plan, gates, build]
+    if: ${{ !cancelled() && needs.gates.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.plan.outputs.release == 'true')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ${{ needs.plan.outputs.image }}
+      DIGEST: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
+      TOKEN: ${{ github.token }}
+    steps:
+      - name: Pull exact digest and verify hardened runtime + internal drain endpoint
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          cid="$(docker run -d --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:18080:8080 -p 127.0.0.1:19091:9091 "$IMAGE@$DIGEST")"
+          trap 'docker stop "$cid" >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz | grep -qx ok; then break; fi
+            sleep 0.2
+          done
+          curl -fsS http://127.0.0.1:18080/healthz | grep -qx ok
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/internal/drain)"
+          test "$code" = "404"
+          curl -fsS http://127.0.0.1:19091/internal/drain | grep -q '"draining":false'
+
+  scan:
+    name: Vulnerability scan on exact digest
+    needs: [plan, gates, build]
+    if: ${{ !cancelled() && needs.gates.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.plan.outputs.release == 'true')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Scan digest with Trivy
+        uses: aquasecurity/trivy-action@b6643a29fcbd7f34b66973f17f4b82b855024086 # 0.33.1
+        with:
+          image-ref: ${{ needs.plan.outputs.image }}@${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  sign:
+    name: Sign and attest digest
+    needs: [plan, build, container-smoke, scan]
+    if: ${{ !cancelled() && needs.container-smoke.result == 'success' && needs.scan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ${{ needs.plan.outputs.image }}
+      DIGEST: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Sign image index with Cosign
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+      - name: Verify signature on image index
+        run: |
+          cosign verify "$IMAGE@$DIGEST" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" > /dev/null
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ needs.plan.outputs.image }}
+          subject-digest: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+  promote:
+    name: Promote tags and verify anonymous pull
+    needs: [plan, build, sign]
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Promote tags to verified digest
+        env:
+          IMAGE: ${{ needs.plan.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
+          TAGS: ${{ needs.plan.outputs.tags }}
+          RELEASE: ${{ needs.plan.outputs.release }}
+          TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if [ "$RELEASE" != true ]; then
+            head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+            if [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::notice::main moved to $head; skipping edge tag update."
+              exit 0
+            fi
+          fi
+          tag_args=()
+          for tag in $TAGS; do tag_args+=(--tag "$IMAGE:$tag"); done
+          docker buildx imagetools create "${tag_args[@]}" "$IMAGE@$DIGEST"
+          for tag in $TAGS; do
+            actual="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')"
+            test "$actual" = "$DIGEST"
+          done
+      - name: Verify anonymous pull by digest before publication
+        if: needs.plan.outputs.release == 'true'
+        env:
+          IMAGE: ${{ needs.plan.outputs.image }}
+          DIGEST: ${{ needs.plan.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker logout ghcr.io || true
+          DOCKER_CONFIG="$(mktemp -d)" docker pull "$IMAGE@$DIGEST"
+
+  release:
+    name: Publish Helm OCI chart and GitHub Release
+    needs: [plan, promote]
+    if: ${{ !cancelled() && needs.promote.result == 'success' && needs.plan.outputs.release == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE: ${{ needs.plan.outputs.image }}
+      DIGEST: ${{ needs.plan.outputs.digest }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+        with:
+          version: v3.18.6
+      - name: Extract per-platform SPDX SBOMs
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          mkdir -p "$RUNNER_TEMP/assets"
+          for platform in linux/amd64 linux/arm64; do
+            file="$RUNNER_TEMP/assets/brain-fitness-$VERSION-${platform//\//-}.spdx.json"
+            docker buildx imagetools inspect "$IMAGE@$DIGEST" --format "{{ json (index .SBOM \"$platform\").SPDX }}" > "$file"
+            jq --exit-status '(.spdxVersion // "" | startswith("SPDX-")) and (.packages | length > 0)' "$file" > /dev/null
+          done
+      - name: Package digest-pinned Helm chart and push OCI artifact
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp -R deploy/helm/brain-fitness "$RUNNER_TEMP/chart"
+          node scripts/release.mjs chart-values --image "$IMAGE" --digest "$DIGEST" "$RUNNER_TEMP/chart/values.yaml"
+          helm lint "$RUNNER_TEMP/chart" --strict
+          helm package "$RUNNER_TEMP/chart" --app-version "$VERSION" --destination "$RUNNER_TEMP/assets"
+          owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "$TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push "$RUNNER_TEMP/assets/brain-fitness-"*.tgz "oci://ghcr.io/${owner}/charts"
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          chart_version="$(sed -n 's/^version: //p' deploy/helm/brain-fitness/Chart.yaml)"
+          node scripts/release.mjs notes --digest "$DIGEST" --chart-version "$chart_version" > "$RUNNER_TEMP/notes.md"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "Brain Fitness $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Brain Fitness $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/assets/*
+          fi

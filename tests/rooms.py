@@ -1,8 +1,11 @@
-"""Live multi-game multiplayer, QR code, avatar builder, SSE, reconnect, podium & wake lock smoke test."""
+"""Live multi-game multiplayer, QR code, avatar builder, SSE, reconnect, podium, drain race & wake lock smoke test."""
+import json
 import os
+import urllib.request
 from playwright.sync_api import sync_playwright
 
 url = "http://127.0.0.1:8080"
+internal_url = f"http://127.0.0.1:{os.getenv('METRICS_PORT', '9091')}"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), headless=True)
 
@@ -151,4 +154,39 @@ with sync_playwright() as pw:
 
     b.click("#brand")
     a.click("#brand")
-    print("Multi-game room, QR code, avatar builder, SSE, reconnect, podium & wake lock passed")
+
+    # 3. GAME-04 two-browser race test: lock drain while Browser A is in a room,
+    #    Browser B fails to create a new room with localized notice, Browser A leaves -> safeToRollout=True
+    a.click("[data-room=open]")
+    a.fill("#nickname", "Mila")
+    a.click("[data-testid=create-room]")
+    a.wait_for_selector("[data-testid=room-code]")
+
+    lock_req = urllib.request.Request(
+        f"{internal_url}/internal/drain/lock",
+        b'{"reason":"e2e-race","ttlMs":60000}',
+        {"Content-Type": "application/json"},
+    )
+    lock_state = json.load(urllib.request.urlopen(lock_req, timeout=3))
+    assert lock_state["draining"] is True and lock_state["safeToRollout"] is False
+
+    b.goto(url)
+    b.click("[data-room=open]")
+    b.fill("#nickname", "Leo")
+    with b.expect_response("**/room") as resp_info:
+        b.click("[data-testid=create-room]")
+    assert resp_info.value.status == 503
+    assert b.locator("[data-testid=room-code]").count() == 0
+
+    # Browser A still works and can leave explicitly -> safeToRollout becomes True
+    a.reload()
+    a.wait_for_selector("[data-testid=room-code]")
+    a.click("#brand")
+    a.wait_for_timeout(200)
+    drain_after = json.load(urllib.request.urlopen(f"{internal_url}/internal/drain", timeout=3))
+    assert drain_after["draining"] is True and drain_after["safeToRollout"] is True
+    urllib.request.urlopen(
+        urllib.request.Request(f"{internal_url}/internal/drain/unlock", b"", method="POST"),
+        timeout=3,
+    ).close()
+    print("Multi-game room, QR code, avatar builder, SSE, reconnect, podium, drain race & wake lock passed")

@@ -2,3 +2,8 @@ host: brainfitness.home.arpa
 image: ghcr.io/mistral-valaise/brain-fitness:1.0.0
 requireDigest: false
 otlp: ""
+openShift: false
+drainGate:
+  enabled: false
+  timeoutSeconds: 1800
+  pollIntervalSeconds: 5

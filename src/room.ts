@@ -228,6 +228,7 @@ export function rooms(
       }),
     });
     if (res.status === 429) return { error: "rate_limited" };
+    if (res.status === 503) return { error: "draining" };
     return res.json();
   }
 
@@ -1023,6 +1024,10 @@ export function rooms(
       }
       if (result.error === "rate_limited") {
         notify("Zu viele Anfragen – bitte kurz warten|Too many requests – please wait|Trop de requêtes – patiente|Demasiadas peticiones – espera");
+        return;
+      }
+      if (result.error === "draining") {
+        notify("Kurzes Update läuft – neue Räume sind gleich wieder möglich|Brief update in progress – new rooms will be available shortly|Mise à jour en cours – nouvelles salles bientôt disponibles|Actualización en curso – nuevas salas disponibles pronto");
         return;
       }
       if (result.error) return;

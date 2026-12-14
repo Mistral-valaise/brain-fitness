@@ -66,12 +66,54 @@ with http.server.HTTPServer(("127.0.0.1", 0), Receiver) as collector:
         metrics_text = urllib.request.urlopen("http://127.0.0.1:19091/metrics").read().decode()
         assert 'bf_web_requests_total{outcome="good"} 1' in metrics_text
         assert "bf_rooms_active 1" in metrics_text
+        assert "bf_drain_active 0" in metrics_text
         assert "bf_room_players_active 1" in metrics_text
         assert 'bf_room_actions_total{action="create",outcome="ok"} 1' in metrics_text
         assert "bf_room_action_duration_seconds_count" in metrics_text
         assert "bf_process_resident_memory_bytes" in metrics_text
         assert "Secret" not in metrics_text
         assert created["code"] not in metrics_text
+
+        # Verify drain endpoints are strictly internal-only (404 on public port 8080)
+        for bad_path in ("/internal/drain", "/internal/drain/lock", "/internal/drain/unlock"):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:18080{bad_path}", timeout=2)
+                raise AssertionError(f"Public port exposed {bad_path}")
+            except HTTPError as error:
+                assert error.code == 404
+        # Drain the 3 unmatched 404 spans/logs emitted by the public port checks above
+        for _ in range(6):
+            _, body_sig = signals.get(timeout=2)
+            assert "internal/drain" not in json.dumps(body_sig)
+        assert signals.empty(), "Unexpected OTLP signals before internal drain checks"
+
+        # Lock drain on internal port 9091 while room is active -> new rooms get 503
+        lock_req = urllib.request.Request(
+            "http://127.0.0.1:19091/internal/drain/lock",
+            b'{"reason":"integration-test","ttlMs":60000}',
+            {"Content-Type": "application/json"},
+        )
+        lock_state = json.load(urllib.request.urlopen(lock_req, timeout=2))
+        assert lock_state["draining"] is True and lock_state["safeToRollout"] is False
+        assert "bf_drain_active 1" in urllib.request.urlopen("http://127.0.0.1:19091/metrics").read().decode()
+
+        try:
+            send_room(b'{"action":"create","name":"Blocked","avatar":1}')
+            raise AssertionError("Expected 503 while draining")
+        except HTTPError as error:
+            assert error.code == 503
+            assert error.headers.get("Retry-After") == "30"
+            assert json.loads(error.read().decode())["error"] == "draining"
+
+        # Existing room can still leave -> safeToRollout flips true
+        leave_body = json.dumps({"action": "leave", "code": created["code"], "token": created["token"]}).encode()
+        assert json.load(send_room(leave_body))["left"] is True
+        after_leave = json.load(urllib.request.urlopen("http://127.0.0.1:19091/internal/drain", timeout=2))
+        assert after_leave["safeToRollout"] is True and after_leave["activeRooms"] == 0
+
+        # Unlock restores room creation cleanly
+        unlock_req = urllib.request.Request("http://127.0.0.1:19091/internal/drain/unlock", b"", method="POST")
+        assert json.load(urllib.request.urlopen(unlock_req, timeout=2))["draining"] is False
 
         # Verify per-IP rate limiting triggers 429 cleanly
         hit_429 = False

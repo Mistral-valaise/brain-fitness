@@ -5,6 +5,8 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 6;
 const ROOM_TTL_MS = 3_600_000; // 1 hour
 const PRESENCE_TIMEOUT_MS = 90_000; // 90 seconds grace period
+const MAX_DRAIN_LOCK_MS = 1_800_000; // 30 minutes max lock per rollout attempt
+const MIN_DRAIN_LOCK_MS = 1_000;
 const COUNTDOWN_MS = 3_000;
 const INTERMISSION_MS = 8_000;
 const MAX_ROOMS = 100;
@@ -487,12 +489,58 @@ export function engine(
     };
   }
 
+  let drainUntil = 0;
+  let drainReason = "";
+
+  function isDraining() {
+    if (drainUntil > 0 && now() >= drainUntil) {
+      drainUntil = 0;
+      drainReason = "";
+      return false;
+    }
+    return drainUntil > 0;
+  }
+
   function stats() {
     let players = 0;
     let streams = 0;
     for (const room of store.values()) players += room.players.length;
     for (const set of subscribers.values()) streams += set.size;
     return { rooms: store.size, players, streams };
+  }
+
+  function drainStatus() {
+    expire();
+    const draining = isDraining();
+    const st = stats();
+    return {
+      draining,
+      reason: draining ? drainReason : "",
+      lockExpiresAt: draining ? drainUntil : null,
+      presenceTimeoutMs: PRESENCE_TIMEOUT_MS,
+      maxLockMs: MAX_DRAIN_LOCK_MS,
+      activeRooms: st.rooms,
+      activePlayers: st.players,
+      activeStreams: st.streams,
+      safeToRollout: draining && st.rooms === 0,
+    };
+  }
+
+  function lockDrain(opts = {}) {
+    const rawTtl = Number(opts?.ttlMs);
+    const ttlMs = Number.isFinite(rawTtl)
+      ? Math.max(MIN_DRAIN_LOCK_MS, Math.min(MAX_DRAIN_LOCK_MS, Math.trunc(rawTtl)))
+      : MAX_DRAIN_LOCK_MS;
+    const rawReason = typeof opts?.reason === "string" ? opts.reason.trim() : "";
+    drainReason = (rawReason || "rollout").slice(0, 64);
+    drainUntil = now() + ttlMs;
+    return drainStatus();
+  }
+
+  function unlockDrain() {
+    drainUntil = 0;
+    drainReason = "";
+    return drainStatus();
   }
 
   function handle(body) {
@@ -565,6 +613,7 @@ export function engine(
       if (!normAvatar) return { error: "name" };
 
       if (action === "create") {
+        if (isDraining()) return { error: "draining" };
         if (store.size >= MAX_ROOMS) return { error: "full" };
         const parsed = normalizeSettings(body.settings ?? body, null);
         if (!parsed.ok) return { error: "invalid" };
@@ -792,5 +841,5 @@ export function engine(
     return snapshot(room, player);
   }
 
-  return { handle, expire, tick, subscribe, stats };
+  return { handle, expire, tick, subscribe, stats, lockDrain, unlockDrain, drainStatus };
 }
