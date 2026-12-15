@@ -1,16 +1,22 @@
 WEBVTT
 
-00:00.200 --> 00:05.000
-Brain Fitness: privacy-first cognitive training and live multiplayer rooms. Open source, zero ads, zero tracking.
+00:00.200 --> 00:07.000
+Brain Fitness: 12 adaptive cognitive drills with zero ads and zero tracking.
 
-00:05.200 --> 00:13.000
-Train solo across 12 adaptive cognitive drills from levels 1 to 10, plus Sudoku, Orbit Merge, and guided 4-7-8 breathing breaks.
+00:07.100 --> 00:13.000
+Train solo from levels 1 to 10 with built-in guided 4-7-8 breathing breaks.
 
-00:13.200 --> 00:23.000
-Play synchronized 2 to 8 player sessions with 1 to 6 game playlists, local SVG QR invites, SSE streaming, and 90-second reload reconnects.
+00:13.200 --> 00:20.000
+Invite 2 to 8 players into synchronized live rooms using 100% local SVG QR codes.
 
-00:23.200 --> 00:33.000
-Built as a zero-dependency Node and TypeScript service with internal drain-safe rollouts on port 9091, Cosign-signed multi-arch images, and OpenTelemetry observability.
+00:20.100 --> 00:26.000
+Real-time SSE streams over POST, scrypt room passwords, and 90-second reload reconnects.
 
-00:33.200 --> 00:39.800
-Brain Fitness v1.0.0 — MIT licensed, multi-arch container and Helm chart at github.com/Mistral-valaise/brain-fitness.
+00:26.200 --> 00:32.000
+Zero-dependency Node and TypeScript behind one hardened K3s and OpenShift Helm chart.
+
+00:32.100 --> 00:38.000
+Drain-safe Argo CD PreSync rollouts on internal port 9091 ensure active rooms are never interrupted.
+
+00:38.200 --> 00:44.800
+Brain Fitness v1.0.0 — MIT licensed at github.com/Mistral-valaise/brain-fitness.

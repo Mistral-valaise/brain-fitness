@@ -4,7 +4,7 @@
 
 # Brain Fitness
 
-[Watch the 40s Marketing & Architecture Video (with sound)](docs/media/brain-fitness-promo.mp4) · [English Captions (VTT)](docs/media/brain-fitness-promo.vtt) · [HyperFrames Video Source](scripts/promo/hyperframes/)
+[Watch the 45s Live Demo & Architecture Video (with sound)](docs/media/brain-fitness-promo.mp4) · [English Captions (VTT)](docs/media/brain-fitness-promo.vtt) · [Credits](docs/media/CREDITS.md) · [HyperFrames Source](scripts/promo/hyperframes/)
 
 [Standalone container and Helm release guide](docs/release.md) · [OpenShift observability](deploy/OBSERVABILITY.md)
 
