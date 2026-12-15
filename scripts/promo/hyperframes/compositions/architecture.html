@@ -1,0 +1,165 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 15%, rgba(16, 185, 129, 0.2), transparent 50%),
+        #070b14;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+      background-size: 56px 56px;
+    }
+    .top {
+      position: absolute;
+      left: 84px;
+      right: 84px;
+      top: 64px;
+      text-align: center;
+    }
+    .kicker {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #34d399;
+      margin-bottom: 12px;
+    }
+    h2 {
+      font-size: 64px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .sub {
+      margin-top: 12px;
+      font-size: 30px;
+      color: #cbd5e1;
+    }
+    .flow {
+      position: absolute;
+      left: 72px;
+      right: 72px;
+      top: 300px;
+      height: 460px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 24px;
+    }
+    .node {
+      padding: 30px 24px;
+      border-radius: 22px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .node.highlight {
+      border-color: rgba(16, 185, 129, 0.7);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.15), rgba(15, 23, 42, 0.96));
+    }
+    .tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #6ee7b7;
+      padding: 6px 14px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.16);
+      align-self: flex-start;
+    }
+    .node h3 {
+      font-size: 34px;
+      font-weight: 800;
+    }
+    .node p {
+      font-size: 28px;
+      line-height: 1.38;
+      color: #cbd5e1;
+    }
+    .bottom-bar {
+      position: absolute;
+      left: 72px;
+      right: 72px;
+      bottom: 84px;
+      padding: 26px 36px;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(99, 102, 241, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 28px;
+      font-weight: 600;
+    }
+    .b-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .b-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: #818cf8;
+    }
+  </style>
+  <div id="root" data-composition-id="architecture" data-width="1920" data-height="1080">
+    <div class="grid"></div>
+    <div class="top">
+      <div class="kicker" id="a-k">03 · How It Runs &amp; Configures</div>
+      <h2 id="a-h">Zero-dependency SRE architecture.</h2>
+      <p class="sub" id="a-s">Clear for Junior DevOps to operate. Safe for Project Managers to ship.</p>
+    </div>
+    <div class="flow">
+      <div class="node" id="n1">
+        <div class="tag">PORT :8080</div>
+        <h3>Public SPA</h3>
+        <p>Strict CSP, rate limits &amp; SSE streams. Admin paths return 404.</p>
+      </div>
+      <div class="node highlight" id="n2">
+        <div class="tag">PORT :9091</div>
+        <h3>Drain Gate</h3>
+        <p>Argo CD PreSync waits for live rooms to finish. Zero kicked players.</p>
+      </div>
+      <div class="node" id="n3">
+        <div class="tag">HELM · OCI</div>
+        <h3>Hardened Pod</h3>
+        <p>Multi-arch amd64/arm64, non-root, 0 HIGH CVEs &amp; Cosign signed.</p>
+      </div>
+      <div class="node" id="n4">
+        <div class="tag">OTLP · SLO</div>
+        <h3>Observability</h3>
+        <p>Golden Signals metrics &amp; traces with zero room-payload leakage.</p>
+      </div>
+    </div>
+    <div class="bottom-bar" id="a-bar">
+      <div class="b-item"><span class="b-dot"></span>K3s + OpenShift Helm Chart</div>
+      <div class="b-item"><span class="b-dot"></span>Pinned SHA-256 Digest</div>
+      <div class="b-item"><span class="b-dot"></span>SPDX SBOM + Provenance</div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0);
+      tl.fromTo(['#a-k', '#a-h', '#a-s'], { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, stagger: 0.15, ease: 'power3.out' }, 0.15);
+      ['#n1', '#n2', '#n3', '#n4'].forEach((id, i) => {
+        tl.fromTo(id, { opacity: 0, y: 36, scale: 0.95 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: 'power3.out' }, 1.1 + i * 0.75);
+      });
+      tl.fromTo('#a-bar', { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' }, 4.6);
+      tl.to('#n2', { y: -10, duration: 2.2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 5.3);
+      tl.to('#root', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 9.85);
+      window.__timelines['architecture'] = tl;
+    })();
+  </script>
+</template>

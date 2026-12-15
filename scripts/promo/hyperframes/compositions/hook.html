@@ -1,0 +1,118 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 22% 28%, rgba(16, 185, 129, 0.24), transparent 46%),
+        radial-gradient(circle at 80% 72%, rgba(99, 102, 241, 0.26), transparent 48%),
+        #070b14;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 120px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 34px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: #10b981;
+      box-shadow: 0 0 18px #10b981;
+    }
+    h1 {
+      font-size: 112px;
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      max-width: 1460px;
+    }
+    .accent {
+      background: linear-gradient(90deg, #34d399, #818cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .sub {
+      margin-top: 30px;
+      font-size: 38px;
+      color: #cbd5e1;
+      max-width: 1180px;
+      line-height: 1.38;
+    }
+    .domains {
+      margin-top: 52px;
+      display: flex;
+      gap: 22px;
+    }
+    .d-card {
+      padding: 18px 30px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      font-size: 28px;
+      font-weight: 600;
+      color: #e2e8f0;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <div class="grid"></div>
+    <div class="wrap">
+      <div class="pill" id="h-pill"><span class="dot"></span>Open Source · Zero Ads · Zero Tracking</div>
+      <h1 id="h-title">Train your mind.<br /><span class="accent">Challenge friends live.</span></h1>
+      <p class="sub" id="h-sub">
+        Brain Fitness — privacy-first cognitive training &amp; synchronized multiplayer rooms.
+      </p>
+      <div class="domains">
+        <div class="d-card" id="d1">Memory</div>
+        <div class="d-card" id="d2">Focus &amp; Speed</div>
+        <div class="d-card" id="d3">Logic &amp; Math</div>
+        <div class="d-card" id="d4">Perception &amp; Reflex</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#h-title', { scale: 0.96 }, { scale: 1.01, duration: 4.5, ease: 'power1.out' }, 0);
+      tl.fromTo('#h-pill', { y: -8 }, { y: 0, duration: 0.5, ease: 'power3.out' }, 0);
+      tl.fromTo('#h-sub', { opacity: 0.75, y: 12 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' }, 0.3);
+      ['#d1', '#d2', '#d3', '#d4'].forEach((id, i) => {
+        tl.fromTo(id, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: 'back.out(1.4)' }, 0.9 + i * 0.22);
+      });
+      tl.to('#root', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 4.85);
+      window.__timelines['hook'] = tl;
+    })();
+  </script>
+</template>

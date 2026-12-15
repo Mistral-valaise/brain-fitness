@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00.200 --> 00:05.000
+Brain Fitness: privacy-first cognitive training and live multiplayer rooms. Open source, zero ads, zero tracking.
+
+00:05.200 --> 00:13.000
+Train solo across 12 adaptive cognitive drills from levels 1 to 10, plus Sudoku, Orbit Merge, and guided 4-7-8 breathing breaks.
+
+00:13.200 --> 00:23.000
+Play synchronized 2 to 8 player sessions with 1 to 6 game playlists, local SVG QR invites, SSE streaming, and 90-second reload reconnects.
+
+00:23.200 --> 00:33.000
+Built as a zero-dependency Node and TypeScript service with internal drain-safe rollouts on port 9091, Cosign-signed multi-arch images, and OpenTelemetry observability.
+
+00:33.200 --> 00:39.800
+Brain Fitness v1.0.0 — MIT licensed, multi-arch container and Helm chart at github.com/Mistral-valaise/brain-fitness.

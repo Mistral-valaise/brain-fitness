@@ -1,0 +1,95 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #070b14;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .bg {
+      position: absolute;
+      inset: 0;
+      background: url('assets/hero-banner.jpg') center/cover no-repeat;
+      opacity: 0.32;
+      filter: blur(4px) saturate(1.1);
+    }
+    .scrim {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(7, 11, 20, 0.55), rgba(7, 11, 20, 0.92));
+    }
+    .center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 80px;
+    }
+    .badge {
+      padding: 12px 26px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      color: #6ee7b7;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 30px;
+    }
+    h2 {
+      font-size: 108px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .tagline {
+      margin-top: 22px;
+      font-size: 36px;
+      color: #cbd5e1;
+    }
+    .url {
+      margin-top: 46px;
+      padding: 20px 40px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(129, 140, 248, 0.5);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 32px;
+      color: #a5b4fc;
+      font-weight: 700;
+    }
+    .meta {
+      margin-top: 28px;
+      font-size: 28px;
+      color: #cbd5e1;
+    }
+  </style>
+  <div id="root" data-composition-id="endcard" data-width="1920" data-height="1080">
+    <div class="bg"></div>
+    <div class="scrim"></div>
+    <div class="center">
+      <div class="badge" id="e-b">Open Source · MIT License · v1.0.0</div>
+      <h2 id="e-t">BRAIN FITNESS</h2>
+      <p class="tagline" id="e-s">Built for focus. Engineered for zero-downtime ops.</p>
+      <div class="url" id="e-u">github.com/Mistral-valaise/brain-fitness</div>
+      <div class="meta" id="e-m">mistraln.de · Multi-Arch Container · Helm Chart · OpenTelemetry</div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.45 }, 0);
+      tl.fromTo('#e-b', { opacity: 0, y: -20 }, { opacity: 1, y: 0, duration: 0.45 }, 0.2);
+      tl.fromTo('#e-t', { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.65, ease: 'power4.out' }, 0.4);
+      tl.fromTo('#e-s', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5 }, 0.85);
+      tl.fromTo('#e-u', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.55, ease: 'back.out(1.4)' }, 1.3);
+      tl.fromTo('#e-m', { opacity: 0 }, { opacity: 1, duration: 0.5 }, 1.85);
+      window.__timelines['endcard'] = tl;
+    })();
+  </script>
+</template>
