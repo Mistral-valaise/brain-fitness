@@ -1,5 +1,9 @@
 # Brain Fitness
 
+[![Brain Fitness pattern recall and two-player podium](docs/images/brain-fitness-hero.webp)](docs/media/brain-fitness-promo.mp4)
+
+[**▶ Watch the trailer · 0:44 · with sound**](docs/media/brain-fitness-promo.mp4) · [English captions](docs/media/brain-fitness-promo.vtt)
+
 [Standalone container and Helm release guide](docs/release.md) · [OpenShift observability](deploy/OBSERVABILITY.md)
 
 Open-source cognitive training — play solo across **15 activities** or invite **2–8 players** into a live **multi-game training room**. Available in German, English, French and Spanish. Anonymous-first, no account required, ad-free, MIT licensed. Scores describe game performance only.

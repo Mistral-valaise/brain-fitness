@@ -1,0 +1,1211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Brain Fitness</title>
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url("assets/fonts/display.woff2");
+        font-weight: 200 800;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Display, sans-serif;
+        font-weight: 600;
+        background: #111127;
+        color: #f9f8ff;
+      }
+      #main,
+      section,
+      main {
+        width: 1920px;
+        height: 1080px;
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      section,
+      main {
+        background: #111127;
+      }
+      div,
+      img,
+      svg {
+        position: absolute;
+      }
+      img {
+        object-fit: contain;
+      }
+      .line {
+        white-space: nowrap;
+        letter-spacing: -0.048em;
+        line-height: 1.04;
+        font-weight: 700;
+      }
+      .kicker {
+        font-size: 30px;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-weight: 700;
+      }
+      svg text {
+        font-family: Display, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="main"
+      data-composition-id="main"
+      data-width="1920"
+      data-height="1080"
+      data-start="0"
+      data-duration="44"
+    >
+      <audio
+        class="clip"
+        id="score"
+        data-start="0"
+        data-duration="44"
+        data-track-index="40"
+        src="out/score.wav"
+      ></audio>
+      <section
+        class="clip"
+        id="s0"
+        data-start="0"
+        data-duration="4"
+        data-track-index="1"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+          <circle cx="1080" cy="837" r="8" fill="#c0afff" />
+        </svg>
+        <div class="shot" style="width: 1920px; height: 1080px">
+          <img
+            class="swap frame0"
+            src="out/pattern.png"
+            alt="pattern"
+            style="left: 1060px; top: 195px; width: 685px; height: 685px"
+          /><img
+            class="swap frame1"
+            src="out/hidden.png"
+            alt="hidden"
+            style="left: 1060px; top: 195px; width: 685px; height: 685px"
+          /><img
+            class="swap frame2"
+            src="out/hit0.png"
+            alt="hit0"
+            style="left: 1060px; top: 195px; width: 685px; height: 685px"
+          /><img
+            class="swap frame3"
+            src="out/hit1.png"
+            alt="hit1"
+            style="left: 1060px; top: 195px; width: 685px; height: 685px"
+          /><img
+            class="swap frame4"
+            src="out/hit2.png"
+            alt="hit2"
+            style="left: 1060px; top: 195px; width: 685px; height: 685px"
+          />
+        </div>
+        <div
+          class="kicker"
+          style="left: 168px; top: 279px; font-size: 30px; color: #a6f5d6"
+        >
+          Pattern recall
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 357px; font-size: 110px; color: #f9f8ff"
+        >
+          Remember
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 478px; font-size: 110px; color: #a6f5d6"
+        >
+          the pattern?
+        </div>
+      </section>
+      <section
+        class="clip"
+        id="s1"
+        data-start="4"
+        data-duration="5"
+        data-track-index="2"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+          <circle cx="1080" cy="837" r="8" fill="#c0afff" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 168px; top: 150px; font-size: 30px; color: #a6f5d6"
+        >
+          Brain Fitness
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 228px; font-size: 90px; color: #f9f8ff"
+        >
+          A fresh challenge every day
+        </div>
+        <img
+          class="shot"
+          src="out/daily.png"
+          alt="daily"
+          style="left: 161px; top: 407px; width: 1598px; height: 406px"
+        />
+      </section>
+      <section
+        class="clip"
+        id="s2"
+        data-start="9"
+        data-duration="6"
+        data-track-index="3"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+          <circle cx="1080" cy="837" r="8" fill="#c0afff" />
+        </svg>
+        <div class="shot" style="width: 1920px; height: 1080px">
+          <img
+            class="swap frame0"
+            src="out/solved.png"
+            alt="solved"
+            style="left: 1040px; top: 100px; width: 690px; height: 830px"
+          /><img
+            class="swap frame1"
+            src="out/solo2.png"
+            alt="solo2"
+            style="left: 1040px; top: 100px; width: 690px; height: 830px"
+          /><img
+            class="swap frame2"
+            src="out/solo1.png"
+            alt="solo1"
+            style="left: 1040px; top: 100px; width: 690px; height: 830px"
+          />
+        </div>
+        <div
+          class="kicker"
+          style="left: 168px; top: 237px; font-size: 30px; color: #a6f5d6"
+        >
+          Solo practice
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 315px; font-size: 108px; color: #f9f8ff"
+        >
+          12 adaptive
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 433px; font-size: 108px; color: #a6f5d6"
+        >
+          exercises
+        </div>
+        <div
+          class="line"
+          style="
+            left: 168px;
+            top: 593px;
+            font-size: 41px;
+            color: #f9f8ff;
+            letter-spacing: -0.025em;
+            font-weight: 500;
+          "
+        >
+          Play at your level.
+        </div>
+      </section>
+      <section
+        class="clip"
+        id="s3"
+        data-start="15"
+        data-duration="5"
+        data-track-index="4"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+          <circle cx="1080" cy="837" r="8" fill="#c0afff" />
+        </svg>
+        <div class="shot" style="width: 1920px; height: 1080px">
+          <img
+            class="swap frame0"
+            src="out/orbit.png"
+            alt="orbit"
+            style="left: 1070px; top: 98px; width: 620px; height: 842px"
+          /><img
+            class="swap frame1"
+            src="out/sudoku.png"
+            alt="sudoku"
+            style="left: 1070px; top: 98px; width: 620px; height: 842px"
+          /><img
+            class="swap frame2"
+            src="out/breathe.png"
+            alt="breathe"
+            style="left: 1070px; top: 98px; width: 620px; height: 842px"
+          />
+        </div>
+        <div
+          class="kicker"
+          style="left: 168px; top: 268px; font-size: 30px; color: #a6f5d6"
+        >
+          Free play / 4-7-8 breathing
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 346px; font-size: 113px; color: #f9f8ff"
+        >
+          Find your
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 470px; font-size: 113px; color: #a6f5d6"
+        >
+          own pace
+        </div>
+      </section>
+      <section
+        class="clip"
+        id="s4"
+        data-start="20"
+        data-duration="4"
+        data-track-index="5"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+          <circle cx="1080" cy="837" r="8" fill="#c0afff" />
+        </svg>
+        <div class="shot" style="width: 1920px; height: 1080px">
+          <img
+            class="swap frame0"
+            src="out/host.png"
+            alt="host"
+            style="left: 874px; top: 212px; width: 930px; height: 602px"
+          /><img
+            class="swap frame1"
+            src="out/players.png"
+            alt="players"
+            style="left: 874px; top: 212px; width: 930px; height: 602px"
+          />
+        </div>
+        <div
+          class="kicker"
+          style="left: 168px; top: 242px; font-size: 30px; color: #a6f5d6"
+        >
+          Training rooms
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 320px; font-size: 96px; color: #f9f8ff"
+        >
+          Bring your
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 425px; font-size: 96px; color: #a6f5d6"
+        >
+          friends
+        </div>
+        <div
+          class="line"
+          style="
+            left: 168px;
+            top: 572px;
+            font-size: 41px;
+            color: #f9f8ff;
+            letter-spacing: -0.025em;
+            font-weight: 500;
+          "
+        >
+          2–8 players
+        </div>
+      </section>
+      <section
+        class="clip"
+        id="s5"
+        data-start="24"
+        data-duration="4.25"
+        data-track-index="6"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+          <circle cx="1080" cy="837" r="8" fill="#c0afff" />
+        </svg>
+        <div class="shot" style="width: 1920px; height: 1080px">
+          <img
+            class="swap frame0"
+            src="out/round0.png"
+            alt="round0"
+            style="left: 957px; top: 278px; width: 805px; height: 476px"
+          /><img
+            class="swap frame1"
+            src="out/round1.png"
+            alt="round1"
+            style="left: 957px; top: 278px; width: 805px; height: 476px"
+          /><img
+            class="swap frame2"
+            src="out/round2.png"
+            alt="round2"
+            style="left: 957px; top: 278px; width: 805px; height: 476px"
+          /><img
+            class="swap frame3"
+            src="out/round3.png"
+            alt="round3"
+            style="left: 957px; top: 278px; width: 805px; height: 476px"
+          /><img
+            class="swap frame4"
+            src="out/round4.png"
+            alt="round4"
+            style="left: 957px; top: 278px; width: 805px; height: 476px"
+          />
+        </div>
+        <div
+          class="kicker"
+          style="left: 168px; top: 278px; font-size: 30px; color: #a6f5d6"
+        >
+          Live multiplayer
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 356px; font-size: 94px; color: #f9f8ff"
+        >
+          Same round.
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 459px; font-size: 94px; color: #a6f5d6"
+        >
+          Same clock.
+        </div>
+      </section>
+      <section
+        class="clip"
+        id="s6"
+        data-start="28.25"
+        data-duration="2.75"
+        data-track-index="7"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+          <circle cx="1080" cy="837" r="8" fill="#c0afff" /></svg
+        ><img
+          class="shot"
+          src="out/podium.png"
+          alt="podium"
+          style="left: 880px; top: 212px; width: 923px; height: 590px"
+        />
+        <div
+          class="kicker"
+          style="left: 168px; top: 270px; font-size: 30px; color: #a6f5d6"
+        >
+          Round complete
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 348px; font-size: 101px; color: #f9f8ff"
+        >
+          See who
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 459px; font-size: 101px; color: #a6f5d6"
+        >
+          came first
+        </div>
+      </section>
+      <section
+        class="clip"
+        id="s7"
+        data-start="31"
+        data-duration="4.5"
+        data-track-index="8"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path d="M0 0v1080 M0 0h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M80 0v1080 M0 80h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M160 0v1080 M0 160h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M240 0v1080 M0 240h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M320 0v1080 M0 320h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M400 0v1080 M0 400h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M480 0v1080 M0 480h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M560 0v1080 M0 560h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M640 0v1080 M0 640h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M720 0v1080 M0 720h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M800 0v1080 M0 800h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M880 0v1080 M0 880h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M960 0v1080 M0 960h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1040 0v1080 M0 1040h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1120 0v1080 M0 1120h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1200 0v1080 M0 1200h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1280 0v1080 M0 1280h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1360 0v1080 M0 1360h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1440 0v1080 M0 1440h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1520 0v1080 M0 1520h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1600 0v1080 M0 1600h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1680 0v1080 M0 1680h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1760 0v1080 M0 1760h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1840 0v1080 M0 1840h1920" stroke="#c0afff" opacity=".067" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 165px; top: 117px; font-size: 30px; color: #a6f5d6"
+        >
+          How it works / Live rooms
+        </div>
+        <div
+          class="line"
+          style="left: 160px; top: 182px; font-size: 81px; color: #f9f8ff"
+        >
+          One service keeps players in sync
+        </div>
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path
+            class="trace"
+            d="M573.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#a6f5d6"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <path
+            class="trace"
+            d="M1128.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#a6f5d6"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <g transform="translate(405.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#c0afff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#c0afff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#c0afff" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#c0afff"
+                text-anchor="middle"
+              >
+                Play
+              </text>
+              <text y="193" font-size="37" fill="#f9f8ff" text-anchor="middle">
+                Browser
+              </text>
+            </g>
+          </g>
+          <g transform="translate(960.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#a6f5d6"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#a6f5d6"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#a6f5d6" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#a6f5d6"
+                text-anchor="middle"
+              >
+                Node.js
+              </text>
+              <text y="193" font-size="37" fill="#f9f8ff" text-anchor="middle">
+                One replica
+              </text>
+            </g>
+          </g>
+          <g transform="translate(1515.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#a6f5d6"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#a6f5d6"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#a6f5d6" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#a6f5d6"
+                text-anchor="middle"
+              >
+                SSE
+              </text>
+              <text y="193" font-size="37" fill="#f9f8ff" text-anchor="middle">
+                Live updates
+              </text>
+            </g>
+          </g>
+        </svg>
+        <div
+          class="line"
+          style="
+            left: 166px;
+            top: 812px;
+            font-size: 41px;
+            color: #a6f5d6;
+            letter-spacing: -0.018em;
+          "
+        ></div>
+      </section>
+      <section
+        class="clip"
+        id="s8"
+        data-start="35.5"
+        data-duration="4.5"
+        data-track-index="9"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path d="M0 0v1080 M0 0h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M80 0v1080 M0 80h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M160 0v1080 M0 160h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M240 0v1080 M0 240h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M320 0v1080 M0 320h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M400 0v1080 M0 400h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M480 0v1080 M0 480h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M560 0v1080 M0 560h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M640 0v1080 M0 640h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M720 0v1080 M0 720h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M800 0v1080 M0 800h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M880 0v1080 M0 880h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M960 0v1080 M0 960h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1040 0v1080 M0 1040h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1120 0v1080 M0 1120h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1200 0v1080 M0 1200h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1280 0v1080 M0 1280h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1360 0v1080 M0 1360h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1440 0v1080 M0 1440h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1520 0v1080 M0 1520h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1600 0v1080 M0 1600h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1680 0v1080 M0 1680h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1760 0v1080 M0 1760h1920" stroke="#c0afff" opacity=".067" />
+          <path d="M1840 0v1080 M0 1840h1920" stroke="#c0afff" opacity=".067" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 165px; top: 117px; font-size: 30px; color: #a6f5d6"
+        >
+          How it works / Optional rollout gate
+        </div>
+        <div
+          class="line"
+          style="left: 160px; top: 182px; font-size: 81px; color: #f9f8ff"
+        >
+          Let active rooms finish
+        </div>
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path
+            class="trace"
+            d="M573.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#a6f5d6"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <path
+            class="trace"
+            d="M1128.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#a6f5d6"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <g transform="translate(405.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#c0afff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#c0afff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#c0afff" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#c0afff"
+                text-anchor="middle"
+              >
+                Hold
+              </text>
+              <text y="193" font-size="37" fill="#f9f8ff" text-anchor="middle">
+                Pause new rooms
+              </text>
+            </g>
+          </g>
+          <g transform="translate(960.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#a6f5d6"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#a6f5d6"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#a6f5d6" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#a6f5d6"
+                text-anchor="middle"
+              >
+                Wait
+              </text>
+              <text y="193" font-size="37" fill="#f9f8ff" text-anchor="middle">
+                Finish games
+              </text>
+            </g>
+          </g>
+          <g transform="translate(1515.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#a6f5d6"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#a6f5d6"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#a6f5d6" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#a6f5d6"
+                text-anchor="middle"
+              >
+                Ship
+              </text>
+              <text y="193" font-size="37" fill="#f9f8ff" text-anchor="middle">
+                Update safely
+              </text>
+            </g>
+          </g>
+        </svg>
+        <div
+          class="line"
+          style="
+            left: 166px;
+            top: 812px;
+            font-size: 41px;
+            color: #a6f5d6;
+            letter-spacing: -0.018em;
+          "
+        ></div>
+      </section>
+      <section
+        class="clip"
+        id="s9"
+        data-start="40"
+        data-duration="4"
+        data-track-index="10"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#a6f5d6"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+          <circle cx="1080" cy="837" r="8" fill="#c0afff" />
+        </svg>
+        <div
+          style="
+            left: 1100px;
+            top: 191px;
+            height: 630px;
+            width: 630px;
+            overflow: hidden;
+            border-radius: 50%;
+          "
+          class="shot"
+        >
+          <img
+            class=""
+            src="out/flower.png"
+            alt="flower"
+            style="left: -101px; top: -102px; width: 836px; height: 836px"
+          />
+        </div>
+        <div
+          class="kicker"
+          style="left: 168px; top: 239px; font-size: 30px; color: #a6f5d6"
+        >
+          Brain Fitness
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 317px; font-size: 94px; color: #f9f8ff"
+        >
+          Train your mind.
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 420px; font-size: 94px; color: #a6f5d6"
+        >
+          Together.
+        </div>
+        <div
+          class="line"
+          style="
+            left: 168px;
+            top: 565px;
+            font-size: 41px;
+            color: #f9f8ff;
+            letter-spacing: -0.025em;
+            font-weight: 500;
+          "
+        >
+          Start your daily workout
+        </div>
+      </section>
+    </div>
+    <script src="out/gsap.min.js"></script>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      function shot(id, at) {
+        const root = document.querySelector(id);
+        function enter(selector, from, duration, stagger, delay = 0) {
+          const targets = root.querySelectorAll(selector);
+          if (targets.length)
+            tl.from(
+              targets,
+              { ...from, duration, stagger, ease: "power3.out" },
+              at + delay,
+            );
+        }
+        enter(".kicker", { x: -26, opacity: 0 }, 0.36, 0);
+        enter(
+          ".line",
+          { clipPath: "inset(0 100% 0 0)", x: -18 },
+          0.55,
+          0.085,
+          0.04,
+        );
+        enter(
+          ".shot",
+          { scale: 0.93, x: 36, opacity: at === 0 ? 1 : 0 },
+          0.6,
+          0.12,
+        );
+        enter(".slab", { y: -45, opacity: 0 }, 0.6, 0.77, 0.15);
+        enter(".detail", { x: -42, opacity: 0 }, 0.55, 1.05, 0.25);
+        const dur = Number(root.dataset.duration);
+        if (root.querySelector(".slab") && root.querySelector(".trace")) {
+          const flow = root.querySelectorAll(".trace");
+          flow.forEach((path, j) =>
+            tl.to(
+              path,
+              { strokeWidth: 12, duration: 0.36, repeat: 1, yoyo: true },
+              at + 1 + j * 1.35,
+            ),
+          );
+        }
+        if (root.querySelector(".shot") && !root.querySelector(".swap")) {
+          tl.to(
+            root.querySelectorAll(".shot"),
+            { scale: 1.034, duration: dur - 0.7, ease: "sine.inOut" },
+            at + 0.65,
+          );
+        }
+        if (root.querySelector("svg circle")) {
+          tl.to(
+            root.querySelectorAll('svg circle[r="11"],svg circle[r="8"]'),
+            { y: 48, duration: dur, ease: "sine.inOut" },
+            at,
+          );
+        }
+        if (root.querySelector(".detail") || root.querySelector(".trace")) {
+          const note = root.querySelector(":scope > .line:last-child");
+          if (note)
+            tl.from(note, { opacity: 0, duration: 0.42 }, at + dur * 0.56);
+        }
+        for (const path of root.querySelectorAll(".trace")) {
+          const length = path.getTotalLength();
+          tl.fromTo(
+            path,
+            { strokeDasharray: length, strokeDashoffset: length },
+            { strokeDashoffset: 0, duration: 0.72, ease: "power2.inOut" },
+            at + 0.35,
+          );
+        }
+        for (const el of root.querySelectorAll(".swap:not(.frame0)"))
+          tl.set(el, { opacity: 0 }, 0);
+      }
+      shot("#s0", 0);
+      tl.set("#s0 .frame1", { opacity: 1 }, 1.7).set(
+        "#s0 .frame0",
+        { opacity: 0 },
+        1.7,
+      );
+      tl.set("#s0 .frame2", { opacity: 1 }, 2.26).set(
+        "#s0 .frame1",
+        { opacity: 0 },
+        2.26,
+      );
+      tl.set("#s0 .frame3", { opacity: 1 }, 2.6).set(
+        "#s0 .frame2",
+        { opacity: 0 },
+        2.6,
+      );
+      tl.set("#s0 .frame4", { opacity: 1 }, 2.94).set(
+        "#s0 .frame3",
+        { opacity: 0 },
+        2.94,
+      );
+      shot("#s1", 4);
+      shot("#s2", 9);
+      tl.set("#s2 .frame1", { opacity: 1 }, 10.9).set(
+        "#s2 .frame0",
+        { opacity: 0 },
+        10.9,
+      );
+      tl.set("#s2 .frame2", { opacity: 1 }, 12.9).set(
+        "#s2 .frame1",
+        { opacity: 0 },
+        12.9,
+      );
+      shot("#s3", 15);
+      tl.set("#s3 .frame1", { opacity: 1 }, 16.55).set(
+        "#s3 .frame0",
+        { opacity: 0 },
+        16.55,
+      );
+      tl.set("#s3 .frame2", { opacity: 1 }, 18).set(
+        "#s3 .frame1",
+        { opacity: 0 },
+        18,
+      );
+      shot("#s4", 20);
+      tl.set("#s4 .frame1", { opacity: 1 }, 21.3).set(
+        "#s4 .frame0",
+        { opacity: 0 },
+        21.3,
+      );
+      shot("#s5", 24);
+      tl.set("#s5 .frame1", { opacity: 1 }, 24.85).set(
+        "#s5 .frame0",
+        { opacity: 0 },
+        24.85,
+      );
+      tl.set("#s5 .frame2", { opacity: 1 }, 25.7).set(
+        "#s5 .frame1",
+        { opacity: 0 },
+        25.7,
+      );
+      tl.set("#s5 .frame3", { opacity: 1 }, 26.55).set(
+        "#s5 .frame2",
+        { opacity: 0 },
+        26.55,
+      );
+      tl.set("#s5 .frame4", { opacity: 1 }, 27.4).set(
+        "#s5 .frame3",
+        { opacity: 0 },
+        27.4,
+      );
+      shot("#s6", 28.25);
+      shot("#s7", 31);
+      shot("#s8", 35.5);
+      shot("#s9", 40);
+      window.__timelines.main = tl;
+    </script>
+  </body>
+</html>

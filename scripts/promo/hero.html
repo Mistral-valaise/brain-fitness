@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Brain Fitness</title>
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url("assets/fonts/display.woff2");
+        font-weight: 200 800;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Display, sans-serif;
+        font-weight: 600;
+        background: #111127;
+        color: #f9f8ff;
+      }
+      #main,
+      section,
+      main {
+        width: 1920px;
+        height: 1080px;
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      section,
+      main {
+        background: #111127;
+      }
+      div,
+      img,
+      svg {
+        position: absolute;
+      }
+      img {
+        object-fit: contain;
+      }
+      .line {
+        white-space: nowrap;
+        letter-spacing: -0.048em;
+        line-height: 1.04;
+        font-weight: 700;
+      }
+      .kicker {
+        font-size: 30px;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-weight: 700;
+      }
+      svg text {
+        font-family: Display, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+        <circle
+          cx="1430"
+          cy="490"
+          r="354"
+          stroke="#a6f5d6"
+          stroke-opacity=".14"
+          stroke-width="2"
+        />
+        <circle
+          cx="1430"
+          cy="490"
+          r="407"
+          stroke="#a6f5d6"
+          stroke-opacity=".14"
+          stroke-width="2"
+        />
+        <circle
+          cx="1430"
+          cy="490"
+          r="493"
+          stroke="#a6f5d6"
+          stroke-opacity=".14"
+          stroke-width="2"
+        />
+        <circle
+          cx="1430"
+          cy="490"
+          r="633"
+          stroke="#a6f5d6"
+          stroke-opacity=".14"
+          stroke-width="2"
+        />
+        <circle cx="1734" cy="219" r="11" fill="#a6f5d6" />
+        <circle cx="1080" cy="837" r="8" fill="#c0afff" />
+      </svg>
+      <div
+        class="kicker"
+        style="left: 168px; top: 210px; font-size: 30px; color: #a6f5d6"
+      >
+        Open source / 2–8 players
+      </div>
+      <div
+        class="line"
+        style="left: 168px; top: 288px; font-size: 148px; color: #f9f8ff"
+      >
+        Brain
+      </div>
+      <div
+        class="line"
+        style="left: 168px; top: 450px; font-size: 148px; color: #a6f5d6"
+      >
+        Fitness
+      </div>
+      <div
+        class="line"
+        style="
+          left: 168px;
+          top: 654px;
+          font-size: 41px;
+          color: #f9f8ff;
+          letter-spacing: -0.025em;
+          font-weight: 500;
+        "
+      >
+        Daily training. Shared challenges.
+      </div>
+      <img
+        class="shot"
+        src="out/pattern.png"
+        alt="pattern"
+        style="
+          left: 1090px;
+          top: 133px;
+          width: 630px;
+          height: 631px;
+          transform: rotate(6deg);
+        "
+      /><img
+        class="shot"
+        src="out/podium.png"
+        alt="podium"
+        style="
+          left: 917px;
+          top: 550px;
+          width: 750px;
+          height: 411px;
+          border-radius: 34px;
+          box-shadow: 0 20px 70px #080718aa;
+        "
+      />
+    </main>
+  </body>
+</html>
