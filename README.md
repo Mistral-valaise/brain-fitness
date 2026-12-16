@@ -1,6 +1,14 @@
+<div align="center">
+
+<a href="docs/media/brain-fitness-promo.mp4"><img src="docs/media/hero-banner.jpg" alt="Brain Fitness — Open Source Cognitive Training, Live Multiplayer Rooms & OpenTelemetry" width="840"></a>
+
 # Brain Fitness
 
+[Watch the 45s Live Demo & Architecture Video (with sound)](docs/media/brain-fitness-promo.mp4) · [English Captions (VTT)](docs/media/brain-fitness-promo.vtt) · [Credits](docs/media/CREDITS.md) · [HyperFrames Source](scripts/promo/hyperframes/)
+
 [Standalone container and Helm release guide](docs/release.md) · [OpenShift observability](deploy/OBSERVABILITY.md)
+
+</div>
 
 Open-source cognitive training — play solo across **15 activities** or invite **2–8 players** into a live **multi-game training room**. Available in German, English, French and Spanish. Anonymous-first, no account required, ad-free, MIT licensed. Scores describe game performance only.
 

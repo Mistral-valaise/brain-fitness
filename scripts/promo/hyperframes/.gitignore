@@ -1,0 +1,5 @@
+assets/
+dist/
+*.wav
+*.mp4
+.hyperframes/

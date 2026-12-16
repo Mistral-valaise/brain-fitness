@@ -1,0 +1,112 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; overflow: hidden;
+      background-color: #090e1a;
+      background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1.5px, transparent 1.5px);
+      background-size: 28px 28px;
+      font-family: 'Inter', sans-serif; color: #f8fafc;
+    }
+    .topbar {
+      position: absolute; left: 72px; right: 72px; top: 42px;
+      display: flex; justify-content: space-between; align-items: center; z-index: 10;
+    }
+    .pill {
+      padding: 10px 22px; border-radius: 10px; background: #34d399; color: #090e1a;
+      font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 800;
+    }
+    .crumb {
+      display: flex; align-items: center; gap: 10px; padding: 10px 22px;
+      border-radius: 12px; background: rgba(15, 23, 42, 0.92); border: 1px solid #26334d;
+      font-size: 28px; font-weight: 600; color: #64748b;
+    }
+    .crumb .on { padding: 4px 14px; border-radius: 8px; background: #ffffff; color: #0f172a; font-weight: 800; }
+    svg.arrows { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; }
+    .box {
+      position: absolute; border-radius: 18px; padding: 26px 28px;
+      background: #0f172a; border: 2px solid #2b3a55;
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
+    }
+    .box.hl { border-color: #34d399; background: linear-gradient(180deg, rgba(52, 211, 153, 0.14), #0f172a 75%); }
+    .box h3 { font-size: 32px; font-weight: 800; margin-bottom: 6px; }
+    .tech { font-family: 'JetBrains Mono', monospace; font-size: 28px; color: #34d399; margin-bottom: 10px; }
+    .box p { font-size: 28px; color: #cbd5e1; line-height: 1.32; }
+    .cap {
+      position: absolute; left: 72px; bottom: 56px; z-index: 10;
+      background: #ffffff; color: #0f172a; border-radius: 12px;
+      padding: 18px 28px; font-size: 34px; font-weight: 800; letter-spacing: -0.02em;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .cap span { color: #059669; }
+  </style>
+  <div id="root" data-composition-id="arch" data-width="1920" data-height="1080">
+    <div class="topbar">
+      <div class="pill">How Brain Fitness Runs &amp; Configures</div>
+      <div class="crumb"><span>Play</span> › <span>Multiplayer</span> › <span class="on">Architecture</span> › <span>Ship</span></div>
+    </div>
+
+    <svg class="arrows" viewBox="0 0 1920 1080">
+      <defs>
+        <marker id="ba-b" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,1 L9,5 L0,9" fill="none" stroke="#60a5fa" stroke-width="2.2"/></marker>
+        <marker id="ba-g" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,1 L9,5 L0,9" fill="none" stroke="#34d399" stroke-width="2.2"/></marker>
+      </defs>
+      <path id="ba1" d="M 484 370 L 586 370" fill="none" stroke="#60a5fa" stroke-width="3.5" stroke-dasharray="120" stroke-dashoffset="120" opacity="0" marker-end="url(#ba-b)"/>
+      <path id="ba2" d="M 1114 370 L 1226 370" fill="none" stroke="#34d399" stroke-width="3.5" stroke-dasharray="130" stroke-dashoffset="130" opacity="0" marker-end="url(#ba-g)"/>
+      <path id="ba3" d="M 850 534 L 850 618" fill="none" stroke="#34d399" stroke-width="3.5" stroke-dasharray="110" stroke-dashoffset="110" opacity="0" marker-end="url(#ba-g)"/>
+      <path id="ba4" d="M 1480 534 L 1480 618" fill="none" stroke="#60a5fa" stroke-width="3.5" stroke-dasharray="110" stroke-dashoffset="110" opacity="0" marker-end="url(#ba-b)"/>
+    </svg>
+
+    <div class="box" id="bn1" style="left:72px; top:220px; width:410px; height:310px;">
+      <h3>Browser SPA</h3>
+      <div class="tech">[Public :8080]</div>
+      <p>Zero runtime deps, strict CSP, rate limits. /internal/* returns 404.</p>
+    </div>
+
+    <div class="box hl" id="bn2" style="left:588px; top:220px; width:524px; height:310px;">
+      <h3>Node/TS Server</h3>
+      <div class="tech">[1 Replica · Recreate]</div>
+      <p>In-memory rooms stay consistent. Multi-arch amd64/arm64, 0 HIGH CVEs.</p>
+    </div>
+
+    <div class="box hl" id="bn3" style="left:1228px; top:220px; width:620px; height:310px;">
+      <h3>Drain Control Gate</h3>
+      <div class="tech">[Internal :9091 · PreSync]</div>
+      <p>Argo CD locks new rooms (503) &amp; waits for live sessions to finish cleanly.</p>
+    </div>
+
+    <div class="box" id="bn4" style="left:588px; top:620px; width:524px; height:220px;">
+      <h3>Cosign + Helm</h3>
+      <div class="tech">[K3s &amp; OpenShift]</div>
+      <p>Pinned SHA-256 digest &amp; SPDX SBOM.</p>
+    </div>
+
+    <div class="box" id="bn5" style="left:1228px; top:620px; width:620px; height:220px;">
+      <h3>OpenTelemetry</h3>
+      <div class="tech">[OTLP + Prometheus]</div>
+      <p>28-day SLO alerts with zero room-payload leakage.</p>
+    </div>
+
+    <div class="cap" id="ac1">Zero-dependency Node/TS behind <span>one hardened Helm chart.</span></div>
+    <div class="cap" id="ac2" style="opacity:0"><span>Drain-safe PreSync rollouts:</span> upgrades never interrupt an active room.</div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0);
+      tl.fromTo('#bn1', { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.45 }, 0.25);
+      tl.to('#ba1', { opacity: 1, strokeDashoffset: 0, duration: 0.4 }, 0.8);
+      tl.fromTo('#bn2', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45 }, 1.05);
+      tl.to('#ba2', { opacity: 1, strokeDashoffset: 0, duration: 0.45 }, 1.8);
+      tl.fromTo('#bn3', { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.45 }, 2.1);
+      tl.to(['#ba3', '#ba4'], { opacity: 1, strokeDashoffset: 0, duration: 0.45, stagger: 0.25 }, 3.2);
+      tl.fromTo(['#bn4', '#bn5'], { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.25 }, 3.5);
+      tl.fromTo('#ac1', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: 'expo.out' }, 1.2);
+      // Spotlight Drain Control Gate
+      tl.to('#ac1', { opacity: 0, duration: 0.25 }, 6.0);
+      tl.to(['#bn1', '#bn4', '#bn5'], { opacity: 0.35, duration: 0.5 }, 6.2);
+      tl.fromTo('#ac2', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: 'expo.out' }, 6.4);
+      tl.to('#root', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 11.8);
+      window.__timelines['arch'] = tl;
+    })();
+  </script>
+</template>
