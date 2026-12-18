@@ -85,10 +85,20 @@ jobs:
           fi
           git commit -m "chore(release): prepare v$VERSION"
           git push --force origin "$branch"
+          compare_url="https://github.com/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1"
           existing="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')"
-          body="Prepares Brain Fitness \`v$VERSION\`.\n\n1. Review \`CHANGELOG.md\`, \`package.json\`, and Helm \`Chart.yaml\`.\n2. Merge to \`main\` and wait for the Release workflow to build, test, scan, and sign \`sha-<commit>\`.\n3. Tag \`v$VERSION\` on the reviewed \`main\` commit to promote and publish."
+          body="Prepares Brain Fitness \`v$VERSION\`.\n\n1. Review \`CHANGELOG.md\`, \`package.json\`, and Helm \`Chart.yaml\`.\n2. Merge to \`main\` — the **Release** workflow automatically builds, tests, scans, signs, promotes tags, pushes the OCI Helm chart, creates git tag \`v$VERSION\`, and publishes the GitHub Release.\n\nNo manual \`git tag\` step is required."
           if [ -n "$existing" ]; then
             gh pr edit "$existing" --title "chore(release): prepare v$VERSION" --body "$(printf '%b' "$body")"
           else
-            gh pr create --base main --head "$branch" --title "chore(release): prepare v$VERSION" --body "$(printf '%b' "$body")"
+            pr_status=0
+            pr_out="$(gh pr create --base main --head "$branch" --title "chore(release): prepare v$VERSION" --body "$(printf '%b' "$body")" 2>&1)" || pr_status=$?
+            if [ "$pr_status" -ne 0 ]; then
+              printf '%s\n' "$pr_out" >&2
+              if printf '%s' "$pr_out" | grep -q 'not permitted to create or approve pull requests'; then
+                echo "::warning::Branch $branch was pushed, but GitHub Actions is not permitted to open pull requests. Enable Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests, or open the PR here: $compare_url"
+                exit 0
+              fi
+              exit "$pr_status"
+            fi
           fi

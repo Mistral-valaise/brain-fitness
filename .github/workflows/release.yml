@@ -2,7 +2,11 @@ name: Release
 
 # Release by promotion (REL-01..04):
 # Push to main builds linux/amd64 + linux/arm64 once as sha-<commit>, tests, scans, signs, and updates edge.
-# Tag vX.Y.Z promotes that exact verified digest, verifies anonymous digest pull, pushes the OCI Helm chart, and creates the GitHub Release.
+# When a prepared release commit on main introduces a new unreleased version vX.Y.Z (synchronized across
+# package.json, Helm charts, and CHANGELOG.md), this workflow automatically promotes X.Y.Z / X.Y / latest,
+# creates git tag vX.Y.Z, pushes the OCI Helm chart, and publishes the GitHub Release in one run.
+# Manual vX.Y.Z tag pushes remain supported and either reuse an existing/in-flight sha-<commit> image or
+# build it on demand without failing on build-order race conditions.
 on:
   push:
     branches: [main]
@@ -21,6 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
       packages: read
     outputs:
@@ -29,6 +34,7 @@ jobs:
       build_version: ${{ steps.plan.outputs.build_version }}
       tags: ${{ steps.plan.outputs.tags }}
       release: ${{ steps.plan.outputs.release }}
+      tag_name: ${{ steps.plan.outputs.tag_name }}
       digest: ${{ steps.image.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,26 +46,52 @@ jobs:
       - name: Verify synchronized versions and plan release
         id: plan
         run: |
+          git fetch --quiet --tags origin
           node scripts/release-prepare.mjs --check
           node scripts/release.mjs plan
       - name: Require tagged commit on main
-        if: steps.plan.outputs.release == 'true'
+        if: github.ref_type == 'tag' && steps.plan.outputs.release == 'true'
         run: |
           set -euo pipefail
           git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main'
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - name: Resolve immutable image digest for tagged commit
         id: image
-        if: steps.plan.outputs.release == 'true'
+        if: github.ref_type == 'tag' && steps.plan.outputs.release == 'true'
         env:
           IMAGE: ${{ steps.plan.outputs.image }}
           TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          digest="$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
-          printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          resolve_digest() {
+            docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}' 2>/dev/null || true
+          }
+          digest="$(resolve_digest)"
+          if [ -z "$digest" ]; then
+            # Avoid failing when a tag is pushed while main's build for this commit is still in flight.
+            for _ in $(seq 1 24); do
+              in_flight="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&head_sha=$GITHUB_SHA&per_page=5" \
+                --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress")] | length' 2>/dev/null || echo 0)"
+              if [ "$in_flight" = "0" ]; then
+                break
+              fi
+              echo "Waiting 15s for in-flight main Release build of $GITHUB_SHA..."
+              sleep 15
+              digest="$(resolve_digest)"
+              if [ -n "$digest" ]; then
+                break
+              fi
+            done
+          fi
+          if [ -n "$digest" ]; then
+            printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Image $IMAGE:sha-$GITHUB_SHA not found in GHCR; building it in this run."
+            echo "digest=" >> "$GITHUB_OUTPUT"
+          fi
 
   gates:
     name: Unit, integration, browser, and Helm gates
@@ -98,7 +130,7 @@ jobs:
   build:
     name: Build multi-arch sha-<commit>
     needs: [plan, gates]
-    if: github.ref_type == 'branch'
+    if: github.ref_type == 'branch' || needs.plan.outputs.digest == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -254,17 +286,22 @@ jobs:
         run: |
           set -euo pipefail
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          if [ "$RELEASE" != true ]; then
-            head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-            if [ "$head" != "$GITHUB_SHA" ]; then
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          promote_tags=()
+          for tag in $TAGS; do
+            if [ "$tag" = "edge" ] && [ "$head" != "$GITHUB_SHA" ]; then
               echo "::notice::main moved to $head; skipping edge tag update."
-              exit 0
+              continue
             fi
+            promote_tags+=("$tag")
+          done
+          if [ "${#promote_tags[@]}" -eq 0 ]; then
+            exit 0
           fi
           tag_args=()
-          for tag in $TAGS; do tag_args+=(--tag "$IMAGE:$tag"); done
+          for tag in "${promote_tags[@]}"; do tag_args+=(--tag "$IMAGE:$tag"); done
           docker buildx imagetools create "${tag_args[@]}" "$IMAGE@$DIGEST"
-          for tag in $TAGS; do
+          for tag in "${promote_tags[@]}"; do
             actual="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')"
             test "$actual" = "$DIGEST"
           done
@@ -272,7 +309,7 @@ jobs:
         if: needs.plan.outputs.release == 'true'
         env:
           IMAGE: ${{ needs.plan.outputs.image }}
-          DIGEST: ${{ needs.plan.outputs.digest }}
+          DIGEST: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
         run: |
           set -euo pipefail
           docker logout ghcr.io || true
@@ -280,7 +317,7 @@ jobs:
 
   release:
     name: Publish Helm OCI chart and GitHub Release
-    needs: [plan, promote]
+    needs: [plan, build, promote]
     if: ${{ !cancelled() && needs.promote.result == 'success' && needs.plan.outputs.release == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -289,10 +326,13 @@ jobs:
       packages: write
     env:
       IMAGE: ${{ needs.plan.outputs.image }}
-      DIGEST: ${{ needs.plan.outputs.digest }}
+      DIGEST: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
       VERSION: ${{ needs.plan.outputs.version }}
+      TAG_NAME: ${{ needs.plan.outputs.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -323,16 +363,26 @@ jobs:
           owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
           echo "$TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           helm push "$RUNNER_TEMP/assets/brain-fitness-"*.tgz "oci://ghcr.io/${owner}/charts"
-      - name: Create or update GitHub Release
+      - name: Ensure git tag exists and create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           chart_version="$(sed -n 's/^version: //p' deploy/helm/brain-fitness/Chart.yaml)"
           node scripts/release.mjs notes --digest "$DIGEST" --chart-version "$chart_version" > "$RUNNER_TEMP/notes.md"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --title "Brain Fitness $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --clobber
+          git fetch --quiet --tags origin
+          if git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
+            tag_commit="$(git rev-parse "refs/tags/$TAG_NAME^{commit}")"
+            test "$tag_commit" = "$GITHUB_SHA"
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Brain Fitness $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/assets/*
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG_NAME" "$GITHUB_SHA" -m "Brain Fitness $VERSION"
+            git push origin "refs/tags/$TAG_NAME"
+          fi
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release edit "$TAG_NAME" --title "Brain Fitness $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release upload "$TAG_NAME" "$RUNNER_TEMP"/assets/* --clobber
+          else
+            gh release create "$TAG_NAME" --verify-tag --title "Brain Fitness $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/assets/*
           fi

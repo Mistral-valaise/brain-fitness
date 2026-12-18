@@ -152,3 +152,47 @@ test("REL-02: insertChangelogSection rejects duplicate version heading", () => {
   const once = insertChangelogSection("# Changelog\n", section, "1.0.1", "Mistral-valaise/brain-fitness", "1.0.0");
   assert.throws(() => insertChangelogSection(once, section, "1.0.1", "Mistral-valaise/brain-fitness", "1.0.0"));
 });
+
+test("REL-05: main auto-releases when package.json version has changelog notes and no git tag yet", () => {
+  const changelog = "# Changelog\n\n## [1.2.0] - 2026-12-18\n\n### Added\n\n- Automated release.\n";
+  const auto = planRelease({
+    refType: "branch",
+    refName: "main",
+    sha: "b".repeat(40),
+    repository: "Mistral-valaise/brain-fitness",
+    packageVersion: "1.2.0",
+    changelogText: changelog,
+    tagExists: false,
+  });
+  assert.equal(auto.release, true);
+  assert.equal(auto.auto_release, true);
+  assert.equal(auto.tag_name, "v1.2.0");
+  assert.equal(auto.tags, "edge 1.2.0 1.2 latest");
+
+  // Once v1.2.0 tag exists, subsequent main commits stay edge-only
+  const edge = planRelease({
+    refType: "branch",
+    refName: "main",
+    sha: "c".repeat(40),
+    repository: "Mistral-valaise/brain-fitness",
+    packageVersion: "1.2.0",
+    changelogText: changelog,
+    tagExists: true,
+  });
+  assert.equal(edge.release, false);
+  assert.equal(edge.auto_release, false);
+  assert.equal(edge.tags, "edge");
+
+  // Unreleased version without CHANGELOG entry stays edge-only
+  const noNotes = planRelease({
+    refType: "branch",
+    refName: "main",
+    sha: "d".repeat(40),
+    repository: "Mistral-valaise/brain-fitness",
+    packageVersion: "1.3.0",
+    changelogText: changelog,
+    tagExists: false,
+  });
+  assert.equal(noNotes.release, false);
+  assert.equal(noNotes.tags, "edge");
+});
