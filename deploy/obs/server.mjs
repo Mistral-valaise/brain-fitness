@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 const MAX_ROOM_BYTES = 1024;
 const root = process.env.WEB_ROOT || "/web";
 const observed = process.env.TELEMETRY !== "off";
