@@ -11,7 +11,10 @@ ENV WEB_ROOT=/app/dist PORT=8080 TELEMETRY=off GAME_EVENTS=false
 # Apply latest Alpine security patches (e.g. busybox/openssl/zlib) even before
 # upstream Node base-image rebuilds land, and remove bundled package managers so
 # unused npm/tar modules do not ship in the final image.
+# Two apk upgrade passes handle apk-tools self-upgrade under QEMU arm64, where
+# the first pass may exit after upgrading apk-tools before patching other packages.
 RUN apk upgrade --no-cache \
+ && apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
       /usr/local/bin/yarn /usr/local/bin/yarnpkg
