@@ -214,9 +214,50 @@ function metrics() {
 const serverResource = {
   attributes: [
     { key: "service.name", value: { stringValue: "brain-fitness" } },
+    { key: "service.version", value: { stringValue: APP_VERSION } },
+    ...(process.env.DEPLOYMENT_ENVIRONMENT
+      ? [
+          {
+            key: "deployment.environment",
+            value: { stringValue: process.env.DEPLOYMENT_ENVIRONMENT },
+          },
+        ]
+      : []),
   ],
 };
-const scope = { name: "brain-fitness.web" };
+const scope = { name: "brain-fitness.web", version: APP_VERSION };
+
+const TRACEPARENT_RE = /^00-([a-f0-9]{32})-([a-f0-9]{16})-([a-f0-9]{2})$/;
+function parseTraceparent(header) {
+  if (typeof header !== "string") return null;
+  const m = TRACEPARENT_RE.exec(header.trim());
+  if (!m || /^0+$/.test(m[1]) || /^0+$/.test(m[2])) return null;
+  return m;
+}
+
+function schemeOf(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  return proto === "https" ? "https" : "http";
+}
+
+function safeToken(val, fallback = "other") {
+  return typeof val === "string" && /^[a-z0-9_-]{1,32}$/i.test(val)
+    ? val.toLowerCase()
+    : fallback;
+}
+
+function toOtlpAttr(key, value) {
+  if (typeof value === "boolean") return { key, value: { boolValue: value } };
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Number.isInteger(value)
+      ? { key, value: { intValue: String(value) } }
+      : { key, value: { doubleValue: value } };
+  }
+  return { key, value: { stringValue: String(value) } };
+}
 
 async function send(path, body) {
   if (inflight >= 32) {
@@ -253,11 +294,14 @@ function record(
   method,
   duration,
   bytes,
+  extra = {},
 ) {
   const end = BigInt(Date.now()) * 1000000n;
   const traceId = context?.[1] ?? randomBytes(16).toString("hex"),
     spanId = client ? context[2] : randomBytes(8).toString("hex");
   const error = status >= 500 || name === "error";
+  const st = roomEngine.stats();
+  const drain = roomEngine.drainStatus();
   const span = {
     name: client ? "POST /signal" : method + " " + route,
     kind: client ? 3 : 2,
@@ -270,8 +314,13 @@ function record(
     attributes: [
       { key: "http.request.method", value: { stringValue: method } },
       { key: "http.route", value: { stringValue: route } },
+      { key: "network.protocol.name", value: { stringValue: "http" } },
       { key: "bf.event", value: { stringValue: name } },
       { key: "service.version", value: { stringValue: APP_VERSION } },
+      { key: "bf.rooms.active", value: { intValue: String(st.rooms) } },
+      { key: "bf.players.connected", value: { intValue: String(st.players) } },
+      { key: "bf.sse.streams.active", value: { intValue: String(st.streams) } },
+      { key: "bf.draining", value: { boolValue: Boolean(drain.draining) } },
       ...(bytes === undefined
         ? []
         : [
@@ -300,6 +349,9 @@ function record(
           ]
         : []),
       { key: "http.response.status_code", value: { intValue: String(status) } },
+      ...Object.entries(extra)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => toOtlpAttr(k, v)),
     ],
   };
   const resource = client
@@ -361,6 +413,36 @@ async function readJsonBounded(req, maxBytes = MAX_ROOM_BYTES) {
 
 async function handleRoomPost(req, res) {
   const start = performance.now();
+  const context = parseTraceparent(req.headers.traceparent);
+  const scheme = schemeOf(req);
+  const emitRoomSpan = (action, outcome, status, bytes, extra = {}) => {
+    const safeAction = ROOM_ACTIONS.includes(action) ? action : "other";
+    const safeOutcome = ROOM_OUTCOMES.includes(outcome) ? outcome : "error";
+    const elapsedMs = performance.now() - start;
+    observeRoomAction(safeAction, safeOutcome, elapsedMs / 1000);
+    requests[Math.floor(status / 100) + "xx"]++;
+    if (!observed) return;
+    if (budget-- > 0) {
+      record(
+        "room." + safeAction,
+        elapsedMs,
+        status,
+        context,
+        false,
+        "/room",
+        req.method === "POST" ? "POST" : "_OTHER",
+        undefined,
+        bytes,
+        {
+          "url.scheme": scheme,
+          "bf.room.action": safeAction,
+          "bf.room.outcome": safeOutcome,
+          ...extra,
+        },
+      );
+    } else dropped++;
+  };
+
   setSecurityHeaders(res);
   res.setHeader("Content-Type", "application/json");
   if (
@@ -368,13 +450,15 @@ async function handleRoomPost(req, res) {
     !(req.headers["content-type"] || "").startsWith("application/json") ||
     !["same-origin", undefined].includes(req.headers["sec-fetch-site"])
   ) {
-    observeRoomAction("other", "rejected", (performance.now() - start) / 1000);
+    emitRoomSpan("other", "rejected", 400, 2, { "bf.error.code": "bad_request" });
     return res.writeHead(400).end("{}");
   }
 
   const parsed = await readJsonBounded(req, MAX_ROOM_BYTES);
   if (parsed.status !== 200) {
-    observeRoomAction("other", "rejected", (performance.now() - start) / 1000);
+    emitRoomSpan("other", "rejected", parsed.status, 2, {
+      "bf.error.code": parsed.status === 413 ? "payload_too_large" : "invalid_json",
+    });
     return res.writeHead(parsed.status).end("{}");
   }
 
@@ -389,45 +473,105 @@ async function handleRoomPost(req, res) {
   const rl = limiter.check(scopeKey, clientKeyFromRequest(req));
   if (!rl.ok) {
     rateLimitRejected[scopeKey]++;
-    observeRoomAction(action, "rate_limited", (performance.now() - start) / 1000);
+    const payload = JSON.stringify({ error: "rate_limited" });
+    emitRoomSpan(action, "rate_limited", 429, Buffer.byteLength(payload), {
+      "bf.error.code": "rate_limited",
+    });
     res.setHeader("Retry-After", String(rl.retryAfter));
-    return res.writeHead(429).end(JSON.stringify({ error: "rate_limited" }));
+    return res.writeHead(429).end(payload);
   }
 
   try {
     const result = roomEngine.handle(body);
     const outcome = result?.error ? "rejected" : "ok";
-    observeRoomAction(action, outcome, (performance.now() - start) / 1000);
+    const status = result?.error === "draining" ? 503 : 200;
+    const payload = JSON.stringify(result);
+    const playlist = body?.settings?.playlist ?? body?.playlist ?? result?.room?.settings?.playlist;
+    const modeCandidate =
+      body?.mode ??
+      result?.room?.mode ??
+      (Array.isArray(playlist) ? (playlist.length > 1 ? "playlist" : "single") : undefined);
+    const mode = modeCandidate === "playlist" || modeCandidate === "single" ? modeCandidate : undefined;
+    const gameType =
+      typeof body?.game === "string"
+        ? safeToken(body.game)
+        : typeof result?.room?.game === "string"
+          ? safeToken(result.room.game)
+          : undefined;
+    emitRoomSpan(action, outcome, status, Buffer.byteLength(payload), {
+      ...(result?.error ? { "bf.error.code": safeToken(result.error) } : {}),
+      ...(mode ? { "bf.game.mode": mode } : {}),
+      ...(gameType ? { "bf.game.type": gameType } : {}),
+    });
     if (result?.error === "draining") {
       res.setHeader("Retry-After", "30");
-      return res.writeHead(503).end(JSON.stringify(result));
+      return res.writeHead(503).end(payload);
     }
-    res.end(JSON.stringify(result));
+    res.end(payload);
   } catch {
-    observeRoomAction(action, "error", (performance.now() - start) / 1000);
-    res.writeHead(500).end(JSON.stringify({ error: "server" }));
+    const payload = JSON.stringify({ error: "server" });
+    emitRoomSpan(action, "error", 500, Buffer.byteLength(payload), {
+      "bf.error.code": "server",
+    });
+    res.writeHead(500).end(payload);
   }
 }
 
 async function handleRoomStream(req, res) {
+  const start = performance.now();
+  const context = parseTraceparent(req.headers.traceparent);
+  const scheme = schemeOf(req);
+  let framesSent = 0;
+  let recorded = false;
+  const emitStreamSpan = (status, closeReason) => {
+    if (recorded) return;
+    recorded = true;
+    requests[Math.floor(status / 100) + "xx"]++;
+    if (!observed) return;
+    if (budget-- > 0) {
+      record(
+        "room.stream",
+        performance.now() - start,
+        status,
+        context,
+        false,
+        "/room/stream",
+        req.method === "POST" ? "POST" : "_OTHER",
+        undefined,
+        undefined,
+        {
+          "url.scheme": scheme,
+          "bf.sse.close_reason": closeReason,
+          "bf.sse.frames_sent": framesSent,
+        },
+      );
+    } else dropped++;
+  };
+
   setSecurityHeaders(res);
   if (
     req.method !== "POST" ||
     !(req.headers["content-type"] || "").startsWith("application/json") ||
     !["same-origin", undefined].includes(req.headers["sec-fetch-site"])
   ) {
+    emitStreamSpan(400, "bad_request");
     return res.writeHead(400).end("{}");
   }
   const rl = limiter.check("room_stream", clientKeyFromRequest(req));
   if (!rl.ok) {
     rateLimitRejected.room_stream++;
     res.setHeader("Retry-After", String(rl.retryAfter));
+    emitStreamSpan(429, "rate_limited");
     return res.writeHead(429).end(JSON.stringify({ error: "rate_limited" }));
   }
   const parsed = await readJsonBounded(req, MAX_ROOM_BYTES);
-  if (parsed.status !== 200) return res.writeHead(parsed.status).end("{}");
+  if (parsed.status !== 200) {
+    emitStreamSpan(parsed.status, "invalid_payload");
+    return res.writeHead(parsed.status).end("{}");
+  }
   const { code, token } = parsed.data || {};
   if (typeof code !== "string" || typeof token !== "string") {
+    emitStreamSpan(400, "missing_credentials");
     return res.writeHead(400).end("{}");
   }
 
@@ -440,11 +584,13 @@ async function handleRoomStream(req, res) {
 
   const sendFrame = (payload) => {
     if (res.writableEnded) return;
+    framesSent++;
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
   };
   const unsubscribe = roomEngine.subscribe(code, token, sendFrame);
   if (!unsubscribe) {
     sendFrame({ error: "gone" });
+    emitStreamSpan(200, "room_gone");
     return res.end();
   }
   const heartbeat = setInterval(() => {
@@ -456,6 +602,7 @@ async function handleRoomStream(req, res) {
   const cleanup = () => {
     clearInterval(heartbeat);
     unsubscribe();
+    emitStreamSpan(200, "client_close");
   };
   req.on("close", cleanup);
   res.on("close", cleanup);
@@ -474,9 +621,8 @@ http
 
     const start = performance.now();
     const client = req.url === "/client-span";
-    const context = /^00-([a-f0-9]{32})-([a-f0-9]{16})-01$/.exec(
-      req.headers.traceparent || "",
-    );
+    const context = parseTraceparent(req.headers.traceparent);
+    const scheme = schemeOf(req);
     let event = "http",
       duration;
 
@@ -498,7 +644,7 @@ http
           event,
           event === "signal.fetch" ? duration : performance.now() - start,
           res.statusCode,
-          event === "http" ? null : context,
+          context,
           event === "signal.fetch",
           route,
           method,
@@ -506,6 +652,7 @@ http
           method === "GET" && files.has(path)
             ? Buffer.byteLength(files.get(path))
             : undefined,
+          { "url.scheme": scheme },
         );
       else dropped++;
     });

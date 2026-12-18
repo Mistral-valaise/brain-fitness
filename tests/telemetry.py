@@ -62,6 +62,17 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as collector:
             except HTTPError as error:
                 assert error.code in (400, 413)
 
+        # Drain and verify privacy-safe /room OTLP spans (zero player names or room codes)
+        time.sleep(0.15)
+        room_signals = []
+        while not signals.empty():
+            room_signals.append(signals.get_nowait())
+        room_dump = json.dumps(room_signals)
+        assert any(p == "/v1/traces" for p, _ in room_signals), "Expected /room OTLP trace spans"
+        assert "Secret" not in room_dump, "Player name must not leak into OTLP"
+        assert created["code"] not in room_dump, "Room code must not leak into OTLP"
+        assert '"bf.room.action"' in room_dump and '"create"' in room_dump
+
         # Verify privacy-safe Prometheus metrics (OPS-03 + runtime) with zero PII
         metrics_text = urllib.request.urlopen("http://127.0.0.1:19091/metrics").read().decode()
         assert 'bf_web_requests_total{outcome="good"} 1' in metrics_text
@@ -123,8 +134,15 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as collector:
         assert hit_429, "Expected per-IP room_create rate limit (429)"
 
         time.sleep(0.15)
-        assert signals.empty(), "Room data must not reach OTLP"
-        print("Telemetry isolation, room metrics, security headers and rate limiting passed")
+        tail_signals = []
+        while not signals.empty():
+            tail_signals.append(signals.get_nowait())
+        tail_dump = json.dumps(tail_signals)
+        assert "Secret" not in tail_dump, "Player name must not reach OTLP"
+        assert "Blocked" not in tail_dump, "Blocked player name must not reach OTLP"
+        assert created["code"] not in tail_dump, "Room code must not reach OTLP"
+        assert "/internal/" not in tail_dump, "Internal drain routes must not reach OTLP"
+        print("Telemetry isolation, room traces, room metrics, security headers and rate limiting passed")
     finally:
         app.terminate()
         app.wait(timeout=5)
