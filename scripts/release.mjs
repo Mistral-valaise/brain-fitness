@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Release metadata, planning, notes, and Helm chart digest pinning (REL-01..04).
+import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -25,7 +26,15 @@ export function extractChangelogSection(changelogText, version) {
   return lines.slice(start + 1, end).join("\n").trim();
 }
 
-export function planRelease({ refType, refName, sha, repository, packageVersion, changelogText }) {
+export function planRelease({
+  refType,
+  refName,
+  sha,
+  repository,
+  packageVersion,
+  changelogText,
+  tagExists = true,
+}) {
   const owner = String(repository || "Mistral-valaise/brain-fitness")
     .split("/")[0]
     .toLowerCase();
@@ -48,19 +57,51 @@ export function planRelease({ refType, refName, sha, repository, packageVersion,
     return {
       image,
       release: true,
+      auto_release: false,
+      tag_name: refName,
       version,
       build_version: version,
       tags: `${version} ${major}.${minor} latest`,
     };
   }
 
+  if (
+    refType === "branch" &&
+    refName === "main" &&
+    tagExists === false &&
+    SEMVER.test(packageVersion || "") &&
+    Boolean(extractChangelogSection(changelogText, packageVersion))
+  ) {
+    const [major, minor] = packageVersion.split(".");
+    return {
+      image,
+      release: true,
+      auto_release: true,
+      tag_name: `v${packageVersion}`,
+      version: packageVersion,
+      build_version: packageVersion,
+      tags: `edge ${packageVersion} ${major}.${minor} latest`,
+    };
+  }
+
   return {
     image,
     release: false,
+    auto_release: false,
+    tag_name: "",
     version: packageVersion,
     build_version: `${packageVersion}-sha.${shortSha}`,
     tags: "edge",
   };
+}
+
+function gitTagExists(tagName) {
+  if (process.env.RELEASE_TAG_EXISTS === "true") return true;
+  if (process.env.RELEASE_TAG_EXISTS === "false") return false;
+  const check = spawnSync("git", ["rev-parse", "-q", "--verify", `refs/tags/${tagName}`], {
+    encoding: "utf8",
+  });
+  return check.status === 0;
 }
 
 export function pinChartDigest(valuesYaml, image, digest) {
@@ -119,17 +160,22 @@ function cli(args) {
   if (cmd === "plan") {
     const pkg = JSON.parse(readFileSync("package.json", "utf8"));
     const changelog = readFileSync("CHANGELOG.md", "utf8");
+    const refType = process.env.GITHUB_REF_TYPE || "branch";
+    const refName = process.env.GITHUB_REF_NAME || "main";
     const plan = planRelease({
-      refType: process.env.GITHUB_REF_TYPE || "branch",
-      refName: process.env.GITHUB_REF_NAME || "main",
+      refType,
+      refName,
       sha: process.env.GITHUB_SHA || "000000000000",
       repository: process.env.GITHUB_REPOSITORY || "Mistral-valaise/brain-fitness",
       packageVersion: pkg.version,
       changelogText: changelog,
+      tagExists: refType === "branch" && refName === "main" ? gitTagExists(`v${pkg.version}`) : true,
     });
     const out = [
       `image=${plan.image}`,
       `release=${plan.release}`,
+      `auto_release=${plan.auto_release}`,
+      `tag_name=${plan.tag_name}`,
       `version=${plan.version}`,
       `build_version=${plan.build_version}`,
       `tags=${plan.tags}`,

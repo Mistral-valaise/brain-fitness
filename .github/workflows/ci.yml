@@ -15,7 +15,7 @@ jobs:
       - run: node scripts/release-prepare.mjs --check
       - run: python3 tests/telemetry.py
       - run: bash -n deploy/run.sh
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v3.18.6
       - run: bash scripts/check-chart.sh
@@ -27,7 +27,7 @@ jobs:
           source "$RUNNER_TEMP/checks/bin/activate"
           python3 -m pip install PyYAML==6.0.3
           bash deploy/observed.sh render | python3 tests/manifests.py
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.1
       - run: bash scripts/check-chart.sh
