@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 
 export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
+const SHA_RE = /^[0-9a-f]{40}$/i;
+const ROLLOUT_OUTCOMES = new Set(["safe", "cancelled", "expired", "unknown"]);
 
 export function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -128,6 +130,92 @@ export function pinChartDigest(valuesYaml, image, digest) {
   return updated.join(eol);
 }
 
+export function decideTargetPromotion({
+  version,
+  digest,
+  sha,
+  existingVersionDigest = null,
+  existingTagSha = null,
+}) {
+  if (!SEMVER.test(version)) throw new Error(`Invalid version '${version}'.`);
+  if (!DIGEST_RE.test(digest)) throw new Error(`Invalid digest '${digest}'.`);
+  if (!SHA_RE.test(String(sha || ""))) throw new Error(`Invalid source commit SHA '${sha}'.`);
+
+  if (existingVersionDigest) {
+    if (!DIGEST_RE.test(existingVersionDigest)) {
+      throw new Error(`Invalid existing digest '${existingVersionDigest}'.`);
+    }
+    if (existingVersionDigest !== digest) {
+      throw new Error(
+        `Version ${version} already points to conflicting digest ${existingVersionDigest}; refusing to overwrite with ${digest}.`,
+      );
+    }
+  }
+
+  if (existingTagSha) {
+    if (!SHA_RE.test(String(existingTagSha))) {
+      throw new Error(`Invalid existing tag commit SHA '${existingTagSha}'.`);
+    }
+    if (existingTagSha.toLowerCase() !== sha.toLowerCase()) {
+      throw new Error(
+        `Tag v${version} already points to conflicting commit ${existingTagSha}; refusing to repoint to ${sha}.`,
+      );
+    }
+  }
+
+  const alreadyPublished = Boolean(existingVersionDigest && existingVersionDigest === digest);
+  return {
+    version,
+    digest,
+    sha,
+    alreadyPublished,
+    tagMatches: Boolean(existingTagSha && existingTagSha.toLowerCase() === sha.toLowerCase()),
+    action: alreadyPublished ? "noop-same-digest" : "promote",
+  };
+}
+
+export function formatRolloutProof({
+  sha,
+  tag = "",
+  digest,
+  drainStartedAt,
+  drainEndedAt,
+  activeRoomsFinal,
+  outcome,
+  blockedCreateStatus,
+  zeroPiiVerified,
+}) {
+  if (!SHA_RE.test(String(sha || ""))) throw new Error(`Invalid commit SHA '${sha}'.`);
+  if (!DIGEST_RE.test(String(digest || ""))) throw new Error(`Invalid digest '${digest}'.`);
+  if (!ROLLOUT_OUTCOMES.has(outcome)) {
+    throw new Error(`Invalid rollout outcome '${outcome}'. Expected safe|cancelled|expired|unknown.`);
+  }
+  if (!Number.isInteger(activeRoomsFinal) || activeRoomsFinal < 0) {
+    throw new Error(`Invalid activeRoomsFinal '${activeRoomsFinal}'.`);
+  }
+  if (!Number.isInteger(blockedCreateStatus) || blockedCreateStatus < 100) {
+    throw new Error(`Invalid blockedCreateStatus '${blockedCreateStatus}'.`);
+  }
+  if (typeof zeroPiiVerified !== "boolean") {
+    throw new Error("zeroPiiVerified must be boolean.");
+  }
+  const refLabel = tag || "edge";
+  return [
+    "### Rollout Proof",
+    "",
+    `- **Commit SHA:** \`${sha}\``,
+    `- **Release Tag:** \`${refLabel}\``,
+    `- **Image Digest:** \`${digest}\``,
+    `- **Drain Started:** \`${drainStartedAt}\``,
+    `- **Drain Ended:** \`${drainEndedAt}\``,
+    `- **activeRoomsFinal:** \`${activeRoomsFinal}\``,
+    `- **outcome:** \`${outcome}\``,
+    `- **blockedCreateStatus:** \`${blockedCreateStatus}\``,
+    `- **zeroPiiVerified:** \`${zeroPiiVerified}\``,
+    "",
+  ].join("\n");
+}
+
 export function renderReleaseNotes({ version, digest, chartVersion, repository, changelogText }) {
   if (!SEMVER.test(version)) throw new Error(`Invalid version '${version}'.`);
   if (!DIGEST_RE.test(digest)) throw new Error(`Invalid digest '${digest}'.`);
@@ -217,7 +305,27 @@ function cli(args) {
     return;
   }
 
-  throw new Error(`Unknown command '${cmd}'. Use plan, chart-values, or notes.`);
+  if (cmd === "rollout-proof") {
+    const getArg = (flag, fallback = "") => {
+      const idx = args.indexOf(flag);
+      return idx !== -1 ? args[idx + 1] : fallback;
+    };
+    const proof = formatRolloutProof({
+      sha: getArg("--sha", process.env.GITHUB_SHA || ""),
+      tag: getArg("--tag", ""),
+      digest: getArg("--digest", ""),
+      drainStartedAt: getArg("--drain-start", ""),
+      drainEndedAt: getArg("--drain-end", ""),
+      activeRoomsFinal: Number(getArg("--active-rooms", "0")),
+      outcome: getArg("--outcome", "unknown"),
+      blockedCreateStatus: Number(getArg("--blocked-status", "0")),
+      zeroPiiVerified: getArg("--zero-pii", "false") === "true",
+    });
+    process.stdout.write(proof);
+    return;
+  }
+
+  throw new Error(`Unknown command '${cmd}'. Use plan, chart-values, notes, or rollout-proof.`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

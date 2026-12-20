@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
+import { readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { engine } from "./deploy/obs/rooms.mjs";
 import { question } from "./dist/game.js";
 
@@ -299,4 +303,404 @@ test("GAME-01/02/04: drain lock blocks new rooms atomically while preserving act
   clock += 1_800_001;
   assert.equal(eng.drainStatus().draining, false);
   assert.ok(eng.handle({ action: "create", name: "AfterExpiry", avatar: 0 }).code);
+});
+
+test("AC-BF-01: active room completes full gameplay and SSE snapshots under drain with zero forced disconnects", () => {
+  const { eng, host, join, call, advance } = setup({
+    playlist: [2],
+    difficulty: "easy",
+    questionsPerGame: 5,
+  });
+  const guest = join("Leo");
+  const hostPushes = [];
+  const guestPushes = [];
+  const unsubHost = eng.subscribe(host.code, host.token, (snap) => hostPushes.push(snap));
+  const unsubGuest = eng.subscribe(host.code, guest.token, (snap) => guestPushes.push(snap));
+
+  let a = call(host, "start");
+  advance(3000);
+  a = call(a, "poll");
+  let b = call(guest, "poll");
+  assert.equal(a.phase, "playing");
+
+  // Trigger drain mid-game
+  const locked = eng.lockDrain({ ttlMs: 300_000, reason: "rollout-active" });
+  assert.equal(locked.draining, true);
+  assert.equal(locked.activeRooms, 1);
+  assert.equal(locked.safeToRollout, false);
+
+  // New rooms are rejected atomically while active room keeps playing
+  assert.deepEqual(
+    eng.handle({ action: "create", name: "BlockedPlayer", avatar: AVATAR_A }),
+    { error: "draining" },
+  );
+
+  // Complete all 5 turns under drain with zero forced disconnects
+  const stA = { history: [], marks: [], path: [], symbols: [] };
+  const stB = { history: [], marks: [], path: [], symbols: [] };
+  let turns = 0;
+  while (a.task) {
+    assert.deepEqual(a.task, b.task);
+    const choiceA = solveTask(2, a.task, stA);
+    const choiceB = solveTask(2, b.task, stB);
+    turns++;
+    advance(120);
+    a = call(a, "answer", { choice: choiceA });
+    assert.equal(a.error, undefined);
+    advance(40);
+    b = call(b, "answer", { choice: choiceB });
+    assert.equal(b.error, undefined);
+  }
+  assert.equal(turns, 5);
+  assert.equal(b.phase, "results");
+  assert.equal(b.players[0].correct, 5);
+  assert.ok(hostPushes.length >= 6);
+  assert.ok(guestPushes.length >= 6);
+
+  unsubHost();
+  unsubGuest();
+
+  // Explicit leave transitions safeToRollout to true
+  assert.equal(call(a, "leave").left, true);
+  assert.equal(eng.drainStatus().safeToRollout, false);
+  assert.equal(call(b, "leave").left, true);
+  assert.equal(eng.drainStatus().activeRooms, 0);
+  assert.equal(eng.drainStatus().safeToRollout, true);
+});
+
+test("AC-BF-03: active participant reconnects via resume during drain while unknown or expired room returns gone", () => {
+  const { eng, host, join, call, advance } = setup({
+    playlist: [2],
+    difficulty: "easy",
+    questionsPerGame: 5,
+  });
+  const guest = join("Nora");
+  call(host, "start");
+  advance(3000);
+
+  eng.lockDrain({ ttlMs: 300_000, reason: "reconnect-check" });
+
+  // Active participant drops and reconnects within 90s presence window
+  advance(45_000);
+  const resumed = eng.handle({ action: "resume", code: host.code, token: guest.token });
+  assert.equal(resumed.error, undefined);
+  assert.equal(resumed.code, host.code);
+  assert.equal(resumed.selfId, guest.selfId);
+  assert.equal(resumed.phase, "playing");
+
+  // Unknown room or invalid token during drain returns gone
+  assert.deepEqual(
+    eng.handle({ action: "resume", code: "ZZZZ99", token: guest.token }),
+    { error: "gone" },
+  );
+  assert.deepEqual(
+    eng.handle({ action: "resume", code: host.code, token: "invalid-token" }),
+    { error: "gone" },
+  );
+
+  // Room expires past 90s presence timeout -> resume returns gone and drain reaches safeToRollout
+  advance(90_001);
+  assert.deepEqual(
+    eng.handle({ action: "resume", code: host.code, token: guest.token }),
+    { error: "gone" },
+  );
+  const status = eng.drainStatus();
+  assert.equal(status.draining, true);
+  assert.equal(status.activeRooms, 0);
+  assert.equal(status.safeToRollout, true);
+});
+
+test("AC-BF-06: server drain TTL timeout unlock and explicit operator abort unlock prevent deadlock", () => {
+  let clock = 10_000;
+  const eng = engine(question, () => clock);
+
+  const stalled = eng.handle({ action: "create", name: "StalledHost", avatar: AVATAR_A });
+  assert.ok(stalled.code && stalled.token);
+
+  // Lock with 30s TTL while room stays alive by polling
+  const locked = eng.lockDrain({ ttlMs: 30_000, reason: "ttl-check" });
+  assert.equal(locked.draining, true);
+  assert.equal(locked.lockExpiresAt, 40_000);
+  assert.equal(locked.safeToRollout, false);
+
+  // Room keeps polling so it does not idle-expire
+  clock += 20_000;
+  assert.equal(
+    eng.handle({ action: "poll", code: stalled.code, token: stalled.token }).code,
+    stalled.code,
+  );
+  assert.equal(eng.drainStatus().draining, true);
+
+  // Advance past drain TTL -> auto-unlocks so new rooms are not deadlocked
+  clock += 10_001;
+  const afterTtl = eng.drainStatus();
+  assert.equal(afterTtl.draining, false);
+  assert.equal(afterTtl.lockExpiresAt, null);
+  assert.equal(afterTtl.safeToRollout, false);
+  const createdAfterTtl = eng.handle({ action: "create", name: "FreshHost", avatar: AVATAR_B });
+  assert.ok(createdAfterTtl.code);
+
+  // Explicit operator abort unlock immediately unblocks admission
+  eng.lockDrain({ ttlMs: 1_800_000, reason: "operator-abort" });
+  assert.equal(eng.handle({ action: "create", name: "BlockedNow", avatar: AVATAR_A }).error, "draining");
+  const aborted = eng.unlockDrain();
+  assert.equal(aborted.draining, false);
+  assert.equal(aborted.reason, "");
+  assert.equal(aborted.lockExpiresAt, null);
+  assert.ok(eng.handle({ action: "create", name: "Unblocked", avatar: AVATAR_A }).code);
+
+  // TTL bounds are clamped (min 1s, max 30m)
+  assert.equal(eng.lockDrain({ ttlMs: 500 }).lockExpiresAt - clock, 1_000);
+  assert.equal(eng.lockDrain({ ttlMs: 9_999_999 }).lockExpiresAt - clock, 1_800_000);
+});
+
+function listenRandom(server) {
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+  });
+}
+
+test("AC-BF-07: zero-PII audit of draining HTTP responses, drain status, metrics, OTLP traces and logs", async () => {
+  const spans = [];
+  const logs = [];
+  const collector = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      try {
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (req.url === "/v1/traces") spans.push(body);
+        else if (req.url === "/v1/logs") logs.push(body);
+      } catch {}
+      res.writeHead(200, { "content-type": "application/json" }).end("{}");
+    });
+  });
+  const otlpPort = await listenRandom(collector);
+  const appPort = 37000 + Math.floor(Math.random() * 1000);
+  const metricsPort = appPort + 1;
+  const child = spawn("node", ["deploy/obs/server.mjs"], {
+    env: {
+      ...process.env,
+      WEB_ROOT: "dist",
+      PORT: String(appPort),
+      METRICS_PORT: String(metricsPort),
+      TELEMETRY: "on",
+      OTLP: `http://127.0.0.1:${otlpPort}`,
+      DEPLOYMENT_ENVIRONMENT: "test",
+    },
+    stdio: "ignore",
+  });
+
+  try {
+    for (let i = 0; i < 40; i++) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${appPort}/healthz`);
+        if (r.ok) break;
+      } catch {}
+      await delay(50);
+    }
+
+    const sentinelHost = "AliceSecretPii";
+    const sentinelPass = "UltraSecretPwd88";
+    const sentinelBlocked = "BobBlockedPii";
+
+    const createdRes = await fetch(`http://127.0.0.1:${appPort}/room`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "create",
+        name: sentinelHost,
+        password: sentinelPass,
+        avatar: AVATAR_A,
+      }),
+    });
+    assert.equal(createdRes.status, 200);
+    const created = await createdRes.json();
+
+    // Public port must hide internal drain endpoints
+    for (const p of ["/internal/drain", "/internal/drain/lock", "/internal/drain/unlock"]) {
+      const r = await fetch(`http://127.0.0.1:${appPort}${p}`);
+      assert.equal(r.status, 404);
+    }
+
+    // Lock drain on internal port
+    const lockRes = await fetch(`http://127.0.0.1:${metricsPort}/internal/drain/lock`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ttlMs: 60_000, reason: "privacy-audit" }),
+    });
+    assert.equal(lockRes.status, 200);
+    const lockBody = await lockRes.json();
+
+    // Attempt new room creation while draining -> constant-shape 503 + Retry-After: 30
+    const blockedRes = await fetch(`http://127.0.0.1:${appPort}/room`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "create",
+        name: sentinelBlocked,
+        password: "BlockedPassword99",
+        avatar: AVATAR_B,
+      }),
+    });
+    assert.equal(blockedRes.status, 503);
+    assert.equal(blockedRes.headers.get("retry-after"), "30");
+    const blockedBody = await blockedRes.json();
+    assert.deepEqual(blockedBody, { error: "draining" });
+
+    const statusBody = await (await fetch(`http://127.0.0.1:${metricsPort}/internal/drain`)).json();
+    const metricsText = await (await fetch(`http://127.0.0.1:${metricsPort}/metrics`)).text();
+    assert.match(metricsText, /bf_drain_active 1/);
+
+    await delay(250);
+
+    const combined = JSON.stringify({ lockBody, statusBody, blockedBody, metricsText, spans, logs });
+    for (const secret of [
+      sentinelHost,
+      sentinelPass,
+      sentinelBlocked,
+      "BlockedPassword99",
+      created.code,
+      created.token,
+    ]) {
+      assert.equal(combined.includes(secret), false, `PII leaked: ${secret}`);
+    }
+    assert.equal(JSON.stringify({ spans, logs }).includes("/internal/"), false);
+  } finally {
+    child.kill("SIGTERM");
+    collector.close();
+  }
+});
+
+function extractDrainHookScript() {
+  const raw = readFileSync("deploy/helm/brain-fitness/templates/drain-hook.yaml", "utf8");
+  const lines = raw.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^\s+- \|$/.test(l));
+  assert.notEqual(start, -1, "drain-hook.yaml must contain inline script");
+  const body = [];
+  let indent = null;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*resources:/.test(line)) break;
+    if (indent === null && line.trim()) indent = line.match(/^(\s*)/)[1].length;
+    body.push(indent !== null ? line.slice(indent) : line);
+  }
+  return body.join("\n");
+}
+
+function runDrainHook(script, env) {
+  return new Promise((resolve) => {
+    const child = spawn("node", ["-e", script], {
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d.toString()));
+    child.stderr.on("data", (d) => (stderr += d.toString()));
+    child.on("close", (code) => resolve({ code, stdout, stderr }));
+  });
+}
+
+test("AC-BF-10: PreSync drain-hook requires safeToRollout, activeRooms === 0, and remaining lock margin (fail-closed)", async () => {
+  const script = extractDrainHookScript();
+
+  const runScenario = async (handler, extraEnv = {}) => {
+    let unlocked = false;
+    const srv = http.createServer((req, res) => {
+      if (req.url === "/internal/drain/unlock" && req.method === "POST") {
+        unlocked = true;
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ draining: false }));
+        return;
+      }
+      handler(req, res);
+    });
+    const port = await listenRandom(srv);
+    try {
+      const result = await runDrainHook(script, {
+        DRAIN_BASE_URL: `http://127.0.0.1:${port}`,
+        DRAIN_TIMEOUT_SEC: "10",
+        DRAIN_POLL_SEC: "1",
+        DRAIN_MIN_MARGIN_SEC: "60",
+        ...extraEnv,
+      });
+      return { ...result, unlocked };
+    } finally {
+      srv.close();
+    }
+  };
+
+  // 1. Safe with sufficient lock margin -> exits 0, does not unlock
+  const safe = await runScenario((req, res) => {
+    const now = Date.now();
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({
+        draining: req.method === "POST",
+        activeRooms: 0,
+        safeToRollout: req.method === "POST",
+        lockExpiresAt: req.method === "POST" ? now + 120_000 : null,
+      }),
+    );
+  });
+  assert.equal(safe.code, 0, safe.stderr);
+  assert.equal(safe.unlocked, false);
+  assert.match(safe.stdout, /"outcome":"safe"/);
+
+  // 2. Lock expiry between final poll and replacement (remaining margin < 60s) -> fails closed and unlocks
+  let polls = 0;
+  const expiring = await runScenario((req, res) => {
+    const now = Date.now();
+    if (req.url === "/internal/drain/lock") {
+      res.writeHead(200, { "content-type": "application/json" }).end(
+        JSON.stringify({
+          draining: true,
+          activeRooms: 1,
+          safeToRollout: false,
+          lockExpiresAt: now + 120_000,
+        }),
+      );
+      return;
+    }
+    polls++;
+    if (polls === 1) {
+      res.writeHead(200, { "content-type": "application/json" }).end(
+        JSON.stringify({ draining: false, activeRooms: 1, safeToRollout: false, lockExpiresAt: null }),
+      );
+      return;
+    }
+    // Second GET poll: room cleared, safeToRollout=true, BUT lock expires in only 5s (< 60s margin)
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({
+        draining: true,
+        activeRooms: 0,
+        safeToRollout: true,
+        lockExpiresAt: now + 5_000,
+      }),
+    );
+  });
+  assert.notEqual(expiring.code, 0);
+  assert.equal(expiring.unlocked, true);
+  assert.match(expiring.stderr, /"outcome":"expired"/);
+
+  // 3. Unknown/inconsistent payload (safeToRollout=true while activeRooms=1) -> fails closed and unlocks
+  const inconsistent = await runScenario((req, res) => {
+    const now = Date.now();
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({
+        draining: req.method === "POST",
+        activeRooms: 1,
+        safeToRollout: req.method === "POST",
+        lockExpiresAt: req.method === "POST" ? now + 120_000 : null,
+      }),
+    );
+  });
+  assert.notEqual(inconsistent.code, 0);
+  assert.equal(inconsistent.unlocked, true);
+
+  // 4. Unreachable / HTTP 500 -> fails closed
+  const broken = await runScenario((_req, res) => {
+    res.writeHead(500).end("error");
+  });
+  assert.notEqual(broken.code, 0);
+  assert.match(broken.stderr, /"outcome":"unknown"/);
 });

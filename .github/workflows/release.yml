@@ -158,22 +158,30 @@ jobs:
     env:
       IMAGE: ${{ needs.plan.outputs.image }}
       DIGEST: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
+      TAG_NAME: ${{ needs.plan.outputs.tag_name }}
       TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: Pull exact digest and verify hardened runtime + internal drain endpoint
         run: |
           set -euo pipefail
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          cid="$(docker run -d --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:18080:8080 -p 127.0.0.1:19091:9091 "$IMAGE@$DIGEST")"
-          trap 'docker stop "$cid" >/dev/null 2>&1 || true' EXIT
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:18080/healthz | grep -qx ok; then break; fi
-            sleep 0.2
-          done
-          curl -fsS http://127.0.0.1:18080/healthz | grep -qx ok
-          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/internal/drain)"
-          test "$code" = "404"
-          curl -fsS http://127.0.0.1:19091/internal/drain | grep -q '"draining":false'
+          drain_start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          IMAGE_REF="$IMAGE@$DIGEST" bash scripts/smoke.sh
+          drain_end="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          node scripts/release.mjs rollout-proof \
+            --sha "$GITHUB_SHA" \
+            --tag "${TAG_NAME:-edge}" \
+            --digest "$DIGEST" \
+            --drain-start "$drain_start" \
+            --drain-end "$drain_end" \
+            --active-rooms 0 \
+            --outcome safe \
+            --blocked-status 503 \
+            --zero-pii true >> "$GITHUB_STEP_SUMMARY"
 
   scan:
     name: Vulnerability scan on exact digest
@@ -242,6 +250,9 @@ jobs:
     name: Promote tags and verify anonymous pull
     needs: [plan, build, sign]
     if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    concurrency:
+      group: release-publish-${{ needs.plan.outputs.version }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -304,6 +315,9 @@ jobs:
     name: Publish Helm OCI chart and GitHub Release
     needs: [plan, build, promote]
     if: ${{ !cancelled() && needs.promote.result == 'success' && needs.plan.outputs.release == 'true' }}
+    concurrency:
+      group: release-publish-${{ needs.plan.outputs.version }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

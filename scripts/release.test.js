@@ -13,7 +13,12 @@ import {
   prepareRelease,
   updateChartYaml,
 } from "./release-prepare.mjs";
-import { pinChartDigest, planRelease } from "./release.mjs";
+import {
+  decideTargetPromotion,
+  formatRolloutProof,
+  pinChartDigest,
+  planRelease,
+} from "./release.mjs";
 
 test("REL-02: fix -> patch, feat -> minor, breaking -> major, and pure docs/test/ci skip", () => {
   assert.deepEqual(
@@ -205,4 +210,135 @@ test("REL-05: main auto-releases when package.json version has changelog notes a
   });
   assert.equal(noNotes.release, false);
   assert.equal(noNotes.tags, "edge");
+});
+
+test("AC-BF-09: main-first, tag-first, already-published same digest, and conflicting digest/tag refusal", () => {
+  const sha = "a".repeat(40);
+  const otherSha = "b".repeat(40);
+  const digest = `sha256:${"1".repeat(64)}`;
+  const otherDigest = `sha256:${"2".repeat(64)}`;
+  const changelog = "# Changelog\n\n## [1.2.0] - 2026-12-20\n\n### Added\n\n- Maintenance UX.\n";
+
+  // 1. Main-first: prepared main commit (no tag yet) promotes and creates tag once
+  const mainPlan = planRelease({
+    refType: "branch",
+    refName: "main",
+    sha,
+    repository: "Mistral-valaise/brain-fitness",
+    packageVersion: "1.2.0",
+    changelogText: changelog,
+    tagExists: false,
+  });
+  assert.equal(mainPlan.release, true);
+  assert.equal(mainPlan.auto_release, true);
+  assert.equal(mainPlan.tag_name, "v1.2.0");
+  const mainDecision = decideTargetPromotion({
+    version: mainPlan.version,
+    digest,
+    sha,
+  });
+  assert.equal(mainDecision.action, "promote");
+  assert.equal(mainDecision.alreadyPublished, false);
+
+  // 2. Tag-first / manual tag recovery: tag plan reuses exact immutable version decision
+  const tagPlan = planRelease({
+    refType: "tag",
+    refName: "v1.2.0",
+    sha,
+    repository: "Mistral-valaise/brain-fitness",
+    packageVersion: "1.2.0",
+    changelogText: changelog,
+  });
+  assert.equal(tagPlan.release, true);
+  assert.equal(tagPlan.auto_release, false);
+  assert.equal(tagPlan.tags, "1.2.0 1.2 latest");
+
+  // 3. Already-published same digest (e.g. simultaneous main + v* tag or rerun) is idempotent
+  const idempotent = decideTargetPromotion({
+    version: "1.2.0",
+    digest,
+    sha,
+    existingVersionDigest: digest,
+    existingTagSha: sha,
+  });
+  assert.equal(idempotent.action, "noop-same-digest");
+  assert.equal(idempotent.alreadyPublished, true);
+  assert.equal(idempotent.tagMatches, true);
+
+  // 4. Conflicting digest for same version MUST be refused
+  assert.throws(
+    () =>
+      decideTargetPromotion({
+        version: "1.2.0",
+        digest,
+        sha,
+        existingVersionDigest: otherDigest,
+      }),
+    /conflicting digest/i,
+  );
+
+  // 5. Conflicting commit SHA for existing tag MUST be refused
+  assert.throws(
+    () =>
+      decideTargetPromotion({
+        version: "1.2.0",
+        digest,
+        sha,
+        existingTagSha: otherSha,
+      }),
+    /conflicting commit/i,
+  );
+});
+
+test("AC-BF-08: rollout proof summary records commit SHA, tag, digest, drain timestamps, activeRooms=0, blocked-create, and zero-PII", () => {
+  const sha = "c".repeat(40);
+  const digest = `sha256:${"3".repeat(64)}`;
+  const summary = formatRolloutProof({
+    sha,
+    tag: "v1.2.0",
+    digest,
+    drainStartedAt: "2026-12-20T14:00:00Z",
+    drainEndedAt: "2026-12-20T14:00:04Z",
+    activeRoomsFinal: 0,
+    outcome: "safe",
+    blockedCreateStatus: 503,
+    zeroPiiVerified: true,
+  });
+  assert.match(summary, new RegExp(sha));
+  assert.match(summary, /v1\.2\.0/);
+  assert.match(summary, new RegExp(digest));
+  assert.match(summary, /2026-12-20T14:00:00Z/);
+  assert.match(summary, /2026-12-20T14:00:04Z/);
+  assert.match(summary, /activeRoomsFinal.*0/i);
+  assert.match(summary, /outcome.*safe/i);
+  assert.match(summary, /503/);
+  assert.match(summary, /zeroPiiVerified.*true/i);
+
+  // Rejects unbounded outcome or malformed digest
+  assert.throws(() =>
+    formatRolloutProof({
+      sha,
+      tag: "v1.2.0",
+      digest,
+      drainStartedAt: "2026-12-20T14:00:00Z",
+      drainEndedAt: "2026-12-20T14:00:04Z",
+      activeRoomsFinal: 0,
+      outcome: "forced",
+      blockedCreateStatus: 503,
+      zeroPiiVerified: true,
+    }),
+  );
+  assert.throws(() =>
+    formatRolloutProof({
+      sha,
+      tag: "v1.2.0",
+      digest: "latest",
+      drainStartedAt: "2026-12-20T14:00:00Z",
+      drainEndedAt: "2026-12-20T14:00:04Z",
+      activeRoomsFinal: 0,
+      outcome: "safe",
+      blockedCreateStatus: 503,
+      zeroPiiVerified: true,
+    }),
+  );
 });

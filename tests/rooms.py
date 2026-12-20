@@ -155,8 +155,8 @@ with sync_playwright() as pw:
     b.click("#brand")
     a.click("#brand")
 
-    # 3. GAME-04 two-browser race test: lock drain while Browser A is in a room,
-    #    Browser B fails to create a new room with localized notice, Browser A leaves -> safeToRollout=True
+    # 3. AC-BF-01..05 two-browser drain race, localized maintenance UI, retry cooldown/recovery,
+    #    expired-room reconnect cleanup & keyboard Solo fallback across viewports/themes
     a.click("[data-room=open]")
     a.fill("#nickname", "Mila")
     a.click("[data-testid=create-room]")
@@ -170,6 +170,7 @@ with sync_playwright() as pw:
     lock_state = json.load(urllib.request.urlopen(lock_req, timeout=3))
     assert lock_state["draining"] is True and lock_state["safeToRollout"] is False
 
+    # AC-BF-02: Blocked new room renders 4-locale maintenance UI with Retry and Solo controls
     b.goto(url)
     b.click("[data-room=open]")
     b.fill("#nickname", "Leo")
@@ -177,16 +178,84 @@ with sync_playwright() as pw:
         b.click("[data-testid=create-room]")
     assert resp_info.value.status == 503
     assert b.locator("[data-testid=room-code]").count() == 0
+    b.wait_for_selector("[data-testid=maintenance-panel]")
+    assert b.locator("[data-testid=maintenance-retry]").is_disabled()
+    assert b.locator("[data-testid=maintenance-solo]").is_enabled()
 
-    # Browser A still works and can leave explicitly -> safeToRollout becomes True
+    expected_locales = {
+        "de": ("Kurzes Update läuft", "Erneut versuchen", "Solo spielen"),
+        "en": ("Brief update in progress", "Retry", "Play solo"),
+        "fr": ("Mise à jour en cours", "Réessayer", "Jouer en solo"),
+        "es": ("Actualización en curso", "Reintentar", "Jugar solo"),
+    }
+    for loc, (heading, retry_lbl, solo_lbl) in expected_locales.items():
+        b.select_option("header select", loc)
+        panel_text = b.inner_text("[data-testid=maintenance-panel]")
+        assert heading in panel_text, f"{loc}: missing heading in {panel_text!r}"
+        assert retry_lbl in b.inner_text("[data-testid=maintenance-retry]")
+        assert solo_lbl in b.inner_text("[data-testid=maintenance-solo]")
+        assert b.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    b.select_option("header select", "en")
+
+    # AC-BF-04: Client timeout unlock re-enables Retry; retrying during drain re-arms cooldown
+    b.wait_for_function(
+        "() => !document.querySelector('[data-testid=maintenance-retry]')?.disabled",
+        timeout=5000,
+    )
+    with b.expect_response("**/room") as retry_blocked:
+        b.click("[data-testid=maintenance-retry]")
+    assert retry_blocked.value.status == 503
+    assert b.locator("[data-testid=maintenance-retry]").is_disabled()
+
+    # AC-BF-03: Browser A (active room) reconnects seamlessly during drain and leaves -> safeToRollout=True
     a.reload()
     a.wait_for_selector("[data-testid=room-code]")
     a.click("#brand")
     a.wait_for_timeout(200)
     drain_after = json.load(urllib.request.urlopen(f"{internal_url}/internal/drain", timeout=3))
     assert drain_after["draining"] is True and drain_after["safeToRollout"] is True
+
+    # AC-BF-03: Expired/unknown room session during drain clears session and notifies user
+    a.evaluate(
+        '() => sessionStorage.setItem("bf-room-session-v1", JSON.stringify({code:"ZZZZ99",token:"expired"}))'
+    )
+    a.reload()
+    a.wait_for_function(
+        "() => (document.querySelector('.room-status')?.textContent || '').trim().length > 0"
+    )
+    assert a.evaluate('() => sessionStorage.getItem("bf-room-session-v1")') is None
+    assert a.locator("[data-testid=room-code]").count() == 0
+
+    # AC-BF-05: Keyboard-accessible Solo fallback from maintenance panel (narrow + dark and wide + light)
+    a.fill("#nickname", "Mila")
+    with a.expect_response("**/room") as resp_a:
+        a.click("[data-testid=create-room]")
+    assert resp_a.value.status == 503
+    a.wait_for_selector("[data-testid=maintenance-panel]")
+    assert a.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    a.locator("[data-testid=maintenance-solo]").focus()
+    a.keyboard.press("Enter")
+    a.wait_for_selector("section.panel progress")
+    assert a.locator("[data-testid=maintenance-panel]").count() == 0
+    assert a.evaluate(
+        "() => { const m = document.querySelector('main'); return document.activeElement === m || m.contains(document.activeElement); }"
+    )
+    assert a.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+    # Unlock drain -> Browser B waits for cooldown unlock and clicks Retry -> room created, notify("") cleared
     urllib.request.urlopen(
         urllib.request.Request(f"{internal_url}/internal/drain/unlock", b"", method="POST"),
         timeout=3,
     ).close()
-    print("Multi-game room, QR code, avatar builder, SSE, reconnect, podium, drain race & wake lock passed")
+    b.wait_for_function(
+        "() => !document.querySelector('[data-testid=maintenance-retry]')?.disabled",
+        timeout=5000,
+    )
+    with b.expect_response("**/room") as retry_ok:
+        b.click("[data-testid=maintenance-retry]")
+    assert retry_ok.value.status == 200
+    b.wait_for_selector("[data-testid=room-code]")
+    assert b.locator("[data-testid=maintenance-panel]").count() == 0
+    assert b.inner_text(".room-status").strip() == ""
+    b.click("#brand")
+    print("Multi-game room, QR code, avatar builder, SSE, reconnect, podium, drain race, maintenance UX & wake lock passed")
