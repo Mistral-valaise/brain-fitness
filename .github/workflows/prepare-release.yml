@@ -78,7 +78,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
-          git add package.json CHANGELOG.md deploy/helm/brain-fitness/Chart.yaml deploy/obs/Chart.yaml deploy/obs/server.mjs
+          git add package.json package-lock.json src/footer.ts CHANGELOG.md deploy/helm/brain-fitness/Chart.yaml deploy/obs/Chart.yaml deploy/obs/server.mjs
           if git diff --cached --quiet; then
             echo "Manifests already match v$VERSION; nothing to commit."
             exit 0

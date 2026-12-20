@@ -255,12 +255,14 @@ export function checkVersionSync(rootDir = process.cwd(), chartPaths = DEFAULT_C
     }
   }
 
-  const serverPath = join(rootDir, "deploy/obs/server.mjs");
-  if (existsSync(serverPath)) {
-    const m = /^const APP_VERSION = "([^"]+)";$/m.exec(readFileSync(serverPath, "utf8"));
-    if (!m || m[1] !== version) {
-      mismatches.push({ file: "deploy/obs/server.mjs", reason: `APP_VERSION '${m?.[1]}' != '${version}'` });
-    }
+  for (const file of ["deploy/obs/server.mjs", "src/footer.ts"]) {
+    const source = readFileSync(join(rootDir, file), "utf8");
+    const actual = /^(?:export )?const APP_VERSION = "([^"]+)";$/m.exec(source)?.[1];
+    if (actual !== version) mismatches.push({ file, reason: `APP_VERSION '${actual}' != '${version}'` });
+  }
+  const lock = JSON.parse(readFileSync(join(rootDir, "package-lock.json"), "utf8"));
+  if (lock.version !== version || lock.packages?.[""]?.version !== version) {
+    mismatches.push({ file: "package-lock.json", reason: "npm root version drift" });
   }
 
   return { ok: mismatches.length === 0, version, mismatches };
@@ -367,9 +369,12 @@ export function prepareRelease(args, rootDir = process.cwd()) {
     : undefined;
 
   const serverPath = join(rootDir, "deploy/obs/server.mjs");
-  const updatedServer = existsSync(serverPath)
-    ? updateServerVersion(readFileSync(serverPath, "utf8"), nextVersion)
-    : undefined;
+  const updatedServer = updateServerVersion(readFileSync(serverPath, "utf8"), nextVersion);
+  const footerPath = join(rootDir, "src/footer.ts");
+  const footer = readFileSync(footerPath, "utf8");
+  const pattern = /^(export const APP_VERSION = )"[^"]+";$/m;
+  if (!pattern.test(footer)) throw new Error("Missing footer APP_VERSION");
+  const updatedFooter = footer.replace(pattern, (_, prefix) => `${prefix}"${nextVersion}";`);
 
   const repo = resolveRepository(rootDir);
   const changelogPath = join(rootDir, "CHANGELOG.md");
@@ -389,7 +394,10 @@ export function prepareRelease(args, rootDir = process.cwd()) {
     writeFileSync(pkgPath, `${JSON.stringify({ ...pkg, version: nextVersion }, null, 2)}\n`);
     writeFileSync(mainChartPath, updatedMainChart);
     if (updatedObsChart !== undefined) writeFileSync(obsChartPath, updatedObsChart);
-    if (updatedServer !== undefined) writeFileSync(serverPath, updatedServer);
+    writeFileSync(serverPath, updatedServer);
+    writeFileSync(footerPath, updatedFooter);
+    const npm = spawnSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--offline", "--no-audit"], { cwd: rootDir, encoding: "utf8" });
+    if (npm.status !== 0) throw new Error(npm.error?.message ?? npm.stderr);
     writeFileSync(changelogPath, updatedChangelog);
   }
 
