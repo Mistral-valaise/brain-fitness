@@ -106,6 +106,11 @@ type RoomSnapshot = {
 };
 
 const SESSION_KEY = "bf-room-session-v1";
+const RETRY_COOLDOWN_DEFAULT_SEC = 3;
+const RETRY_COOLDOWN_MIN_MS = 1000;
+const RETRY_COOLDOWN_MAX_MS = 3000;
+const DRAINING_NOTICE =
+  "Kurzes Update läuft – neue Räume sind gleich wieder möglich|Brief update in progress – new rooms will be available shortly|Mise à jour en cours – nouvelles salles bientôt disponibles|Actualización en curso – nuevas salas disponibles pronto";
 const ARROWS = "↑↗→↘↓↙←↖";
 const PRESETS: { id: string; label: string; playlist: number[] }[] = [
   {
@@ -141,6 +146,7 @@ export function rooms(
   root: HTMLElement,
   language: () => number,
   show: (topic: number) => void,
+  onSolo?: () => void,
 ) {
   const tr = (s: string) => s.split("|")[language()] ?? s.split("|")[0];
   const t = (i: number) => tr(labels[i]);
@@ -168,6 +174,11 @@ export function rooms(
   let reflexTimer: ReturnType<typeof setTimeout> | undefined;
   let streamAbort: AbortController | undefined;
   let streamConnected = false;
+  let draining = false;
+  let retryUntil = 0;
+  let retryTickTimer: ReturnType<typeof setInterval> | undefined;
+  let retryUnlockTimer: ReturnType<typeof setTimeout> | undefined;
+  let pollTimer: ReturnType<typeof setInterval> | undefined;
 
   const link = () =>
     location.origin + location.pathname + "#room=" + room!.code;
@@ -208,6 +219,108 @@ export function rooms(
     }
   }
 
+  function clearMaintenanceTimers() {
+    if (retryTickTimer) {
+      clearInterval(retryTickTimer);
+      retryTickTimer = undefined;
+    }
+    if (retryUnlockTimer) {
+      clearTimeout(retryUnlockTimer);
+      retryUnlockTimer = undefined;
+    }
+  }
+
+  function clearMaintenance() {
+    clearMaintenanceTimers();
+    draining = false;
+    retryUntil = 0;
+  }
+
+  function retryRemainingSec(): number {
+    if (!draining || retryUntil <= 0) return 0;
+    const rem = retryUntil - Date.now();
+    return rem > 0 ? Math.ceil(rem / 1000) : 0;
+  }
+
+  function syncMaintenanceControls() {
+    const rem = retryRemainingSec();
+    const locked = draining && rem > 0;
+    const retryBtn = root.querySelector<HTMLButtonElement>(
+      '[data-testid="maintenance-retry"]',
+    );
+    if (retryBtn) {
+      const disabled = locked || busy;
+      retryBtn.disabled = disabled;
+      retryBtn.setAttribute("aria-disabled", String(disabled));
+      const label = tr("Erneut versuchen|Retry|Réessayer|Reintentar");
+      retryBtn.textContent = locked ? `${label} (${rem}s)` : label;
+    }
+    const createBtn = root.querySelector<HTMLButtonElement>(
+      '[data-testid="create-room"]',
+    );
+    if (createBtn) {
+      createBtn.disabled = locked || busy;
+    }
+  }
+
+  function enterMaintenance(retryAfterSec?: unknown) {
+    clearMaintenanceTimers();
+    draining = true;
+    const rawSec =
+      typeof retryAfterSec === "number" && Number.isFinite(retryAfterSec)
+        ? retryAfterSec
+        : RETRY_COOLDOWN_DEFAULT_SEC;
+    const cooldownMs = Math.min(
+      RETRY_COOLDOWN_MAX_MS,
+      Math.max(RETRY_COOLDOWN_MIN_MS, Math.round(rawSec * 1000)),
+    );
+    retryUntil = Date.now() + cooldownMs;
+    const ticket = epoch;
+    retryTickTimer = setInterval(() => {
+      if (!active || !draining || ticket !== epoch) {
+        clearMaintenanceTimers();
+        return;
+      }
+      if (Date.now() >= retryUntil) {
+        retryUntil = 0;
+        clearMaintenanceTimers();
+      }
+      syncMaintenanceControls();
+    }, 250);
+    retryUnlockTimer = setTimeout(() => {
+      if (ticket !== epoch) return;
+      retryUntil = 0;
+      clearMaintenanceTimers();
+      if (active && draining) syncMaintenanceControls();
+    }, cooldownMs + 25);
+  }
+
+  function stopPollTimer() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = undefined;
+    }
+  }
+
+  function startPollTimer() {
+    if (pollTimer) return;
+    pollTimer = setInterval(() => {
+      if (!active || !room) return;
+      if (
+        !streamConnected ||
+        room.phase === "countdown" ||
+        room.phase === "intermission"
+      ) {
+        void request("poll");
+      } else if (room.phase === "playing") {
+        // Lightweight local clock tick between server pushes
+        room.elapsed += 1000;
+        const clock = root.querySelector("#elapsed");
+        if (clock) clock.textContent = formatTime(room.elapsed);
+      }
+    }, 1000);
+  }
+
   async function api(action: string, data: object = {}) {
     const res = await fetch("/room", {
       method: "POST",
@@ -228,7 +341,27 @@ export function rooms(
       }),
     });
     if (res.status === 429) return { error: "rate_limited" };
-    if (res.status === 503) return { error: "draining" };
+    if (res.status === 503) {
+      const headerRetry = Number(res.headers.get("Retry-After"));
+      let body: { error?: unknown; retryAfterSec?: unknown } | null = null;
+      try {
+        body = await res.json();
+      } catch {}
+      if (body && body.error === "draining") {
+        const retryAfterSec =
+          typeof body.retryAfterSec === "number" &&
+          Number.isFinite(body.retryAfterSec)
+            ? body.retryAfterSec
+            : Number.isFinite(headerRetry) && headerRetry > 0
+              ? headerRetry
+              : undefined;
+        return retryAfterSec !== undefined
+          ? { error: "draining", retryAfterSec }
+          : { error: "draining" };
+      }
+      return { error: "unavailable" };
+    }
+    if (!res.ok) return { error: "unavailable" };
     return res.json();
   }
 
@@ -287,11 +420,14 @@ export function rooms(
 
   function close() {
     clearReflexTimer();
+    clearMaintenance();
+    stopPollTimer();
     stopStream();
     if (room) void api("leave").catch(() => {});
     clearSession();
     if (invitation()) history.replaceState(null, "", location.pathname);
     active = busy = polling = false;
+    inflightAnswerKey = "";
     room = undefined;
     selected = [];
     schulteProgress = [];
@@ -299,6 +435,7 @@ export function rooms(
     needsPassword = false;
     joinPassword = "";
     epoch++;
+    notify("");
   }
 
   function topicForRoom(): number {
@@ -353,9 +490,33 @@ export function rooms(
     </div>`;
   }
 
+  function renderMaintenancePanel(): string {
+    if (!draining || room) return "";
+    const rem = retryRemainingSec();
+    const locked = rem > 0;
+    const disabled = locked || busy;
+    const retryLabel = tr("Erneut versuchen|Retry|Réessayer|Reintentar");
+    const retryText = locked ? `${retryLabel} (${rem}s)` : retryLabel;
+    const soloLabel = tr("Solo spielen|Play solo|Jouer en solo|Jugar solo");
+    return `<div class="maintenance-panel" role="region" aria-live="polite" aria-label="${tr("Wartungshinweis|Maintenance notice|Avis de maintenance|Aviso de mantenimiento")}" data-testid="maintenance-panel">
+      <h3>${tr("Kurzes Update läuft|Brief update in progress|Mise à jour en cours|Actualización en curso")}</h3>
+      <p>${tr("Neue Räume sind gleich wieder möglich. Laufende Räume spielen normal weiter – du kannst es gleich erneut versuchen oder solo trainieren.|New rooms will be available shortly. Active rooms continue uninterrupted – retry in a moment or train solo now.|Nouvelles salles bientôt disponibles. Les salles en cours continuent – réessaie dans un instant ou entraîne-toi en solo.|Nuevas salas disponibles pronto. Las salas activas siguen con normalidad – reintenta en un momento o entrena en solitario.")}</p>
+      <div class="maintenance-actions">
+        ${btn(
+          "retry-create",
+          retryText,
+          "primary",
+          `data-testid="maintenance-retry"${disabled ? ' disabled aria-disabled="true"' : ""}`,
+        )}
+        ${btn("solo", soloLabel, "secondary", 'data-testid="maintenance-solo"')}
+      </div>
+    </div>`;
+  }
+
   function renderEntry(): string {
     const invited = Boolean(invitation());
     const codeVal = esc(joinCode || invitation() || "");
+    const createDisabled = draining && retryRemainingSec() > 0 ? " disabled" : "";
     const pwdField = needsPassword
       ? `<div class="field-row">
           <label for="join-password">${icon("lock", 15)} ${tr("Raum-Passwort|Room password|Mot de passe|Contraseña")}</label>
@@ -374,7 +535,7 @@ export function rooms(
 
     return `<div class="entry-stack">
       ${renderIdentityCard()}
-      ${btn("create", icon("plus", 18) + " " + tr("Raum erstellen|Create room|Créer une salle|Crear sala"), "primary full-btn", 'data-testid="create-room"')}
+      ${btn("create", icon("plus", 18) + " " + tr("Raum erstellen|Create room|Créer une salle|Crear sala"), "primary full-btn", `data-testid="create-room"${createDisabled}`)}
       <div class="or-divider"><span>${tr("ODER|OR|OU|O")}</span></div>
       <div class="join-code-box">
         <label for="join-code-input">${tr("Mit Code beitreten|Join with code|Rejoindre avec un code|Unirse con código")}</label>
@@ -826,8 +987,9 @@ export function rooms(
         <div class="room-top-bar">${btn("exit", "← " + t(22), "link")}</div>
         <h2>${tr("Trainingsraum|Training room|Salle d’entraînement|Sala de entrenamiento")}</h2>
         <p class="muted">${tr("Erstelle deinen Avatar und spiele bis zu 6 Disziplinen live gegeneinander.|Create your avatar and play up to 6 disciplines live together.|Crée ton avatar et joue jusqu’à 6 disciplines en direct.|Crea tu avatar y juega hasta 6 disciplinas en directo.")}</p>
+        ${renderMaintenancePanel()}
         ${renderEntry()}
-        <p role="status" class="room-status"></p>
+        <p role="status" class="room-status">${draining ? tr(DRAINING_NOTICE) : ""}</p>
       </section>`;
       bindEntryInputs();
       return;
@@ -1027,11 +1189,21 @@ export function rooms(
         return;
       }
       if (result.error === "draining") {
-        notify("Kurzes Update läuft – neue Räume sind gleich wieder möglich|Brief update in progress – new rooms will be available shortly|Mise à jour en cours – nouvelles salles bientôt disponibles|Actualización en curso – nuevas salas disponibles pronto");
+        enterMaintenance(result.retryAfterSec);
+        draw();
+        notify(DRAINING_NOTICE);
+        root
+          .querySelector<HTMLButtonElement>('[data-testid="maintenance-solo"]')
+          ?.focus({ preventScroll: true });
+        return;
+      }
+      if (result.error === "unavailable") {
+        notify("Dienst kurzzeitig nicht erreichbar – bitte erneut versuchen|Service temporarily unavailable – please try again|Service temporairement indisponible – réessaie|Servicio temporalmente no disponible – inténtalo de nuevo");
         return;
       }
       if (result.error) return;
 
+      clearMaintenance();
       notify("");
       if (action === "password") {
         passwordDraft = "";
@@ -1047,35 +1219,29 @@ export function rooms(
       if (ticket === epoch) {
         busy = false;
         polling = false;
+        if (active && draining) syncMaintenanceControls();
       }
     }
   }
 
-  // Fallback polling / countdown ticker (suppressed while SSE stream is healthy in steady states)
-  setInterval(() => {
-    if (!active || !room) return;
-    if (
-      !streamConnected ||
-      room.phase === "countdown" ||
-      room.phase === "intermission"
-    ) {
-      void request("poll");
-    } else if (room.phase === "playing") {
-      // Lightweight local clock tick between server pushes
-      room.elapsed += 1000;
-      const clock = root.querySelector("#elapsed");
-      if (clock) clock.textContent = formatTime(room.elapsed);
-    }
-  }, 1000);
-
   async function tryResumeOrPeek() {
+    const ticket = epoch;
     const saved = loadSession();
     const inv = invitation();
     if (saved && (!inv || saved.code === inv)) {
       const res = await api("resume", { code: saved.code, token: saved.token }).catch(() => null);
-      if (res && res.players && active) {
+      if (!active || ticket !== epoch) return;
+      if (res && res.players) {
         applySnapshot(res, false);
         showToast(tr("Wieder verbunden!|Reconnected!|Reconnecté !|¡Reconectado!"), "ok");
+        return;
+      }
+      if (res?.error === "gone") {
+        stopStream();
+        clearSession();
+        room = undefined;
+        draw();
+        notify("Raum nicht gefunden oder abgelaufen|Room not found or expired|Salle introuvable ou expirée|Sala no encontrada o caducada");
         return;
       }
       clearSession();
@@ -1083,7 +1249,8 @@ export function rooms(
     if (inv) {
       joinCode = inv;
       const info = await api("peek", { code: inv }).catch(() => null);
-      if (info?.hasPassword && active) {
+      if (!active || ticket !== epoch) return;
+      if (info?.hasPassword) {
         needsPassword = true;
         draw();
       }
@@ -1092,12 +1259,34 @@ export function rooms(
 
   function act(key: string) {
     if (key === "open") {
+      clearMaintenance();
       active = true;
+      startPollTimer();
       profile = loadProfile();
       joinCode = invitation() ?? joinCode;
       draw();
       window.scrollTo(0, 0);
       void tryResumeOrPeek();
+      return;
+    }
+
+    if (key === "solo") {
+      close();
+      onSolo?.();
+      return;
+    }
+
+    if (key === "retry-create") {
+      if (busy || (draining && Date.now() < retryUntil)) return;
+      if (!isValidNickname(profile.name)) {
+        notify("Bitte einen gültigen Spitznamen eingeben (1–20 Zeichen)|Please enter a valid nickname (1–20 characters)|Entre un pseudo valide (1–20 caractères)|Introduce un apodo válido (1–20 caracteres)");
+        return;
+      }
+      saveProfile(profile);
+      void request("create", {
+        name: cleanNickname(profile.name),
+        avatar: profile.avatar,
+      });
       return;
     }
 
@@ -1123,6 +1312,7 @@ export function rooms(
     }
 
     if (key === "create") {
+      if (busy || (draining && Date.now() < retryUntil)) return;
       if (!isValidNickname(profile.name)) {
         notify("Bitte einen gültigen Spitznamen eingeben (1–20 Zeichen)|Please enter a valid nickname (1–20 characters)|Entre un pseudo valide (1–20 caractères)|Introduce un apodo válido (1–20 caracteres)");
         return;

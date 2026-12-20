@@ -10,6 +10,12 @@ rendered=$(helm template game "$chart" --set requireDigest=true \
   --set drainGate.enabled=true)
 echo "$rendered" | grep -q 'port: 9091'
 echo "$rendered" | grep -q 'argocd.argoproj.io/hook: PreSync'
+echo "$rendered" | grep -q 'backoffLimit: 0'
+echo "$rendered" | grep -q 'restartPolicy: Never'
+echo "$rendered" | grep -q 'DRAIN_MIN_MARGIN_SEC'
+echo "$rendered" | grep -q 'safeToRollout === true'
+echo "$rendered" | grep -q 'activeRooms === 0'
+echo "$rendered" | grep -q 'lockExpiresAt'
 echo "$rendered" | grep -q 'readOnlyRootFilesystem: true'
 echo "$rendered" | grep -q 'replicas: 1'
 

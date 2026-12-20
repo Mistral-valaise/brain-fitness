@@ -38,6 +38,8 @@ spec:
               value: {{ .Values.drainGate.timeoutSeconds | quote }}
             - name: DRAIN_POLL_SEC
               value: {{ .Values.drainGate.pollIntervalSeconds | quote }}
+            - name: DRAIN_MIN_MARGIN_SEC
+              value: {{ .Values.drainGate.minLockMarginSeconds | default 60 | quote }}
           command:
             - node
             - -e
@@ -45,8 +47,29 @@ spec:
               const base = process.env.DRAIN_BASE_URL;
               const timeoutMs = Math.min(1800, Math.max(10, Number(process.env.DRAIN_TIMEOUT_SEC || 1800))) * 1000;
               const pollMs = Math.max(1, Number(process.env.DRAIN_POLL_SEC || 5)) * 1000;
-              const deadline = Date.now() + timeoutMs;
+              const marginMs = Math.max(0, Number(process.env.DRAIN_MIN_MARGIN_SEC || 60)) * 1000;
+              const startedAt = Date.now();
+              const deadline = startedAt + timeoutMs;
               let locked = false;
+              const elapsedSec = () => Number(((Date.now() - startedAt) / 1000).toFixed(3));
+              function report(outcome, extra = {}) {
+                const payload = JSON.stringify({ outcome, elapsedSec: elapsedSec(), ...extra });
+                if (outcome === "safe") console.log(payload);
+                else console.error(payload);
+              }
+              function remainingLockMs(st) {
+                if (!st || typeof st.lockExpiresAt !== "number" || !Number.isFinite(st.lockExpiresAt)) return -1;
+                return st.lockExpiresAt - Date.now();
+              }
+              function isSafeWithMargin(st) {
+                return (
+                  Boolean(st) &&
+                  st.draining === true &&
+                  st.safeToRollout === true &&
+                  st.activeRooms === 0 &&
+                  remainingLockMs(st) >= marginMs
+                );
+              }
               async function req(method, path, body) {
                 const r = await fetch(base + path, {
                   method,
@@ -62,27 +85,61 @@ spec:
                 locked = false;
                 try { await req("POST", "/internal/drain/unlock"); } catch {}
               }
-              process.on("SIGTERM", async () => { await unlock(); process.exit(1); });
-              process.on("SIGINT", async () => { await unlock(); process.exit(1); });
+              process.on("SIGTERM", async () => { await unlock(); report("cancelled"); process.exit(1); });
+              process.on("SIGINT", async () => { await unlock(); report("cancelled"); process.exit(1); });
               (async () => {
                 // Fail closed if current state is unknown or unreachable
                 const initial = await req("GET", "/internal/drain");
                 if (typeof initial.activeRooms !== "number") throw new Error("Unknown drain state");
                 const state = await req("POST", "/internal/drain/lock", { ttlMs: timeoutMs, reason: "argocd-presync" });
                 locked = true;
-                if (state.safeToRollout) process.exit(0);
+                if (state.draining !== true || remainingLockMs(state) < 0) {
+                  throw new Error("Invalid drain lock state");
+                }
+                if (state.safeToRollout === true && state.activeRooms !== 0) {
+                  throw new Error("Inconsistent drain state: safeToRollout with activeRooms > 0");
+                }
+                if (isSafeWithMargin(state)) {
+                  report("safe", { activeRooms: 0, remainingLockSec: Math.floor(remainingLockMs(state) / 1000) });
+                  process.exit(0);
+                }
+                if (remainingLockMs(state) < marginMs) {
+                  await unlock();
+                  report("expired", { activeRooms: state.activeRooms });
+                  process.exit(1);
+                }
                 while (Date.now() < deadline) {
                   await new Promise((r) => setTimeout(r, pollMs));
                   const st = await req("GET", "/internal/drain");
-                  if (!st.draining) throw new Error("Drain lock expired or was released");
-                  if (st.safeToRollout) process.exit(0);
+                  if (!st || typeof st.activeRooms !== "number") {
+                    throw new Error("Unknown drain state");
+                  }
+                  if (st.draining !== true) {
+                    await unlock();
+                    report("expired", { activeRooms: st.activeRooms });
+                    process.exit(1);
+                  }
+                  if (st.safeToRollout === true && st.activeRooms !== 0) {
+                    throw new Error("Inconsistent drain state: safeToRollout with activeRooms > 0");
+                  }
+                  const rem = remainingLockMs(st);
+                  if (rem < 0) throw new Error("Unknown lock expiry");
+                  if (rem < marginMs) {
+                    await unlock();
+                    report("expired", { activeRooms: st.activeRooms, remainingLockSec: Math.max(0, Math.floor(rem / 1000)) });
+                    process.exit(1);
+                  }
+                  if (isSafeWithMargin(st)) {
+                    report("safe", { activeRooms: 0, remainingLockSec: Math.floor(rem / 1000) });
+                    process.exit(0);
+                  }
                 }
                 await unlock();
-                console.error("Deferred rollout: active rooms remained past timeout");
+                report("expired");
                 process.exit(1);
               })().catch(async (err) => {
                 await unlock();
-                console.error("Deferred rollout (fail closed):", err.message);
+                report("unknown", { reason: err.message });
                 process.exit(1);
               });
           resources:

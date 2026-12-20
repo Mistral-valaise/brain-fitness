@@ -1561,6 +1561,42 @@ dialog::backdrop {
   text-align: center;
   margin: 10px 0 0;
 }
+.maintenance-panel {
+  background: var(--bf-surface-2);
+  border: 1.5px solid var(--bf-accent);
+  border-radius: 18px;
+  padding: 16px 18px;
+  margin-top: 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.maintenance-panel h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--bf-fg);
+}
+.maintenance-panel p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--bf-muted);
+}
+.maintenance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.maintenance-actions button {
+  flex: 1 1 140px;
+  min-height: 44px;
+}
+.maintenance-actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 /* Kritzel-Style 2-Column Lobby */
 .room-lobby-shell {
@@ -2482,6 +2518,16 @@ body.dark {
 }
 .dark .room-status {
   color: #fda4af;
+}
+.dark .maintenance-panel {
+  background: #1a1b34;
+  border-color: #8b7bff;
+}
+.dark .maintenance-panel h3 {
+  color: #f4f5ff;
+}
+.dark .maintenance-panel p {
+  color: #c8ccef;
 }
 .dark .reflex-btns button.primary {
   background: #34d399;

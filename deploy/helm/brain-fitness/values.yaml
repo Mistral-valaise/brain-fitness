@@ -7,3 +7,4 @@ drainGate:
   enabled: false
   timeoutSeconds: 1800
   pollIntervalSeconds: 5
+  minLockMarginSeconds: 60

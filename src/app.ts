@@ -144,6 +144,15 @@ const group = rooms(
     tools.show(topic);
     footerEl.innerHTML = renderFooter(data.lang, "", "room");
   },
+  () => {
+    daily = true;
+    game = 0;
+    round = score = 0;
+    results = [];
+    tools.start();
+    window.scrollTo(0, 0);
+    startPrompt();
+  },
 );
 
 const extra = studio(
@@ -600,6 +609,10 @@ main.onclick = (e) => {
       group.close();
       phase = "home";
       render();
+      return;
+    }
+    if (b.dataset.room === "solo") {
+      group.act("solo");
       return;
     }
     phase = "room";

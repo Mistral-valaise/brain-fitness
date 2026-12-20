@@ -154,4 +154,111 @@ with sync_playwright() as pw:
                 is not None
             )
             lab("back")
-    print("All solo, 5 new games, 4 locales, light/dark, mobile/desktop checks passed")
+
+        # AC-BF-02 / AC-BF-04 / AC-BF-05 / AC-BF-10:
+        # Generic 503 vs draining 503, double-click guard, deliberate retry only,
+        # offline response handling, Solo fallback across light/dark + narrow/wide, and navigation cleanup.
+        p.select_option("header select", "en")
+        p.click("[data-room=open]")
+        p.fill("#nickname", "EdgeTester")
+
+        # 1. Generic 503 gateway HTML must NOT render maintenance panel or auto-retry
+        req_count = {"n": 0}
+        def generic_503(route):
+            req_count["n"] += 1
+            route.fulfill(status=503, content_type="text/html", body="<h1>503 Bad Gateway</h1>")
+
+        p.route("**/room", generic_503)
+        p.click("[data-testid=create-room]")
+        p.wait_for_function("() => document.querySelector('.room-status')?.textContent.includes('unavailable')")
+        assert p.locator("[data-testid=maintenance-panel]").count() == 0
+        p.wait_for_timeout(300)
+        assert req_count["n"] == 1
+        p.unroute("**/room", generic_503)
+
+        # 2. Offline / aborted response must NOT auto-repeat mutation and must unlock UI
+        offline_count = {"n": 0}
+        def offline_abort(route):
+            offline_count["n"] += 1
+            route.abort("internetdisconnected")
+
+        p.route("**/room", offline_abort)
+        p.click("[data-testid=create-room]")
+        p.wait_for_function("() => document.querySelector('.room-status')?.textContent.includes('connection')")
+        assert p.locator("[data-testid=maintenance-panel]").count() == 0
+        p.wait_for_timeout(300)
+        assert offline_count["n"] == 1
+        p.unroute("**/room", offline_abort)
+
+        # 3. Draining 503 JSON payload + double-click guard + deliberate-click-only retry
+        drain_calls = {"n": 0}
+        def draining_once(route):
+            body = route.request.post_data_json or {}
+            if body.get("action") == "create":
+                drain_calls["n"] += 1
+                if drain_calls["n"] == 1:
+                    route.fulfill(
+                        status=503,
+                        content_type="application/json",
+                        headers={"Retry-After": "30"},
+                        body='{"error":"draining","retryAfterSec":1}',
+                    )
+                    return
+            route.continue_()
+
+        p.route("**/room", draining_once)
+        # Double-click create rapidly -> only one request dispatched
+        p.evaluate(
+            "() => { const b = document.querySelector('[data-testid=create-room]'); b.click(); b.click(); }"
+        )
+        p.wait_for_selector("[data-testid=maintenance-panel]")
+        assert drain_calls["n"] == 1
+        assert p.locator("[data-testid=maintenance-retry]").is_disabled()
+        # Wait for 1s cooldown unlock -> must NOT auto-retry without deliberate click
+        p.wait_for_function(
+            "() => !document.querySelector('[data-testid=maintenance-retry]')?.disabled",
+            timeout=3000,
+        )
+        p.wait_for_timeout(200)
+        assert drain_calls["n"] == 1
+        # Deliberate click succeeds and clears maintenance state + notify("")
+        p.click("[data-testid=maintenance-retry]")
+        p.wait_for_selector("[data-testid=room-code]")
+        assert drain_calls["n"] == 2
+        assert p.locator("[data-testid=maintenance-panel]").count() == 0
+        assert p.inner_text(".room-status").strip() == ""
+        p.unroute("**/room", draining_once)
+
+        # Navigate away cleanly via exit, then verify Solo fallback in BOTH light and dark themes
+        p.click("[data-room=exit]")
+        p.wait_for_selector("[data-room=open]")
+
+        def always_draining(route):
+            route.fulfill(
+                status=503,
+                content_type="application/json",
+                headers={"Retry-After": "30"},
+                body='{"error":"draining","retryAfterSec":1}',
+            )
+
+        p.route("**/room", always_draining)
+        for want_dark in (False, True):
+            is_dark = "dark" in (p.get_attribute("body", "class") or "")
+            if is_dark != want_dark:
+                p.click(".controls button:first-child")
+            p.click("[data-room=open]")
+            p.fill("#nickname", "SoloFallback")
+            p.click("[data-testid=create-room]")
+            p.wait_for_selector("[data-testid=maintenance-panel]")
+            assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            p.click("[data-testid=maintenance-solo]")
+            p.wait_for_selector("section.panel progress")
+            assert p.locator("[data-testid=maintenance-panel]").count() == 0
+            assert p.evaluate(
+                "() => { const m = document.querySelector('main'); return document.activeElement === m || m.contains(document.activeElement); }"
+            )
+            assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            p.click("#brand")
+            p.wait_for_selector("[data-room=open]")
+        p.unroute("**/room", always_draining)
+    print("All solo, 5 new games, 4 locales, light/dark, mobile/desktop, and maintenance UX checks passed")
