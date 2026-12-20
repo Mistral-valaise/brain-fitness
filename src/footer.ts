@@ -2,7 +2,7 @@
  * Open-source attribution footer inspired by Kritzel.
  * Links to the GitHub repository and the author's homepage without referrer.
  */
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.1.0";
 export const REPOSITORY_URL = "https://github.com/Mistral-valaise/brain-fitness";
 export const AUTHOR = {
   name: "Mistral N",

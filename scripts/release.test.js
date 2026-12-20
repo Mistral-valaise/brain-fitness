@@ -75,6 +75,9 @@ test("REL-02: syncs package, charts, server APP_VERSION, changelog; handles dupl
 
     mkdirSync(join(dir, "deploy/helm/brain-fitness"), { recursive: true });
     mkdirSync(join(dir, "deploy/obs"), { recursive: true });
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/footer.ts"), 'export const APP_VERSION = "1.0.0";\n');
+    writeFileSync(join(dir, "package-lock.json"), JSON.stringify({lockfileVersion:3, name:"brain-fitness",version:"1.0.0",packages:{"":{name:"brain-fitness",version:"1.0.0"}}}));
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "brain-fitness", version: "1.0.0" }, null, 2));
     writeFileSync(join(dir, "deploy/helm/brain-fitness/Chart.yaml"), 'apiVersion: v2\nname: brain-fitness\nversion: 1.0.0\nappVersion: "1.0.0"\n');
     writeFileSync(join(dir, "deploy/obs/Chart.yaml"), 'apiVersion: v2\nname: brain-fitness-obs\nversion: 0.5.0\nappVersion: "1.0.0"\n');
@@ -101,6 +104,13 @@ test("REL-02: syncs package, charts, server APP_VERSION, changelog; handles dupl
     assert.equal(first.version, "1.1.0");
     assert.equal(checkVersionSync(dir).ok, true);
 
+    assert.match(readFileSync(join(dir, "src/footer.ts"),"utf8"), /APP_VERSION = "1\.1\.0"/);
+    const lockPath = join(dir, "package-lock.json");
+    const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+    assert.equal(lock.packages[""].version, first.version);
+    writeFileSync(lockPath, JSON.stringify({...lock, version:"1.0.0"}));
+    assert.equal(checkVersionSync(dir).ok,false);
+    writeFileSync(lockPath, JSON.stringify(lock));
     const changelog = readFileSync(join(dir, "CHANGELOG.md"), "utf8");
     assert.match(changelog, /## \[1\.1\.0\] - 2026-12-15/);
     assert.match(changelog, /\*\*drain\*\*: atomic rollout lock/);

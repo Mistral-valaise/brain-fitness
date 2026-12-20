@@ -29,3 +29,7 @@
 
 4. Expect linux/amd64 and linux/arm64. Pin the index digest and chart commit in the destination GitOps repository. Install once per namespace. The standalone chart uses a private HTTP host and assumes Traefik in kube-system and enforced NetworkPolicies. Configure otlp with the internal HTTP base to enable technical logs, traces and the collector-only Prometheus port 9091. Keep game events disabled. Verify two devices, SSE, resource use and recovery before public use. Add HTTPS at the public gateway. Do not reuse the full OpenShift stack on a small node.
 5. On failure stop promotion. Revert the chart and digest together in Git after draining rooms. For a first install remove the application with its managed resources. Never move a released tag. Prepare a patch release and review the workflow tag and artifact names for that version.
+
+### AC-BF-09 · One producer per commit
+
+Use a PR for branch CI. On a working branch run npm test locally. A prepared main commit remains the automatic release path. Manual tags wait up to fourteen minutes for the matching main run and reuse its digest. A missing or failed producer stops the tag. Repair main before retrying. Never reassign a published version to a different digest. Use a new version for corrections. Release preparation also refreshes the footer and lock metadata. Verify with `node scripts/release-prepare.mjs --check`.
