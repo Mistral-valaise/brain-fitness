@@ -11,6 +11,6 @@
     "deploy": "npm test && bash deploy/run.sh"
   },
   "devDependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
