@@ -143,6 +143,52 @@ test("room codes, limits, password, lock, spectators, kick, host transfer and re
   assert.equal(call(guest, "poll").error, "gone");
 });
 
+test("ROOM-06: authenticated polls keep idle SSE players present, not the stream itself", () => {
+  const { eng, host, join, call, advance } = setup();
+  const guest = join("Ben");
+  const stopHostA = eng.subscribe(host.code, host.token, () => {});
+  const stopHostB = eng.subscribe(host.code, host.token, () => {});
+  const stopGuest = eng.subscribe(guest.code, guest.token, () => {});
+  // Both seats survive several presence windows with only periodic browser polls.
+  for (let i = 0; i < 7; i++) {
+    advance(30_000);
+    assert.equal(call(host, "poll").players.length, 2);
+    assert.equal(call(guest, "poll").players.length, 2);
+  }
+  stopHostA();
+  // Closing one tab cannot expire another tab which still sends polls.
+  for (let i = 0; i < 4; i++) {
+    advance(30_000);
+    assert.equal(call(host, "poll").selfId, host.selfId);
+    assert.equal(call(guest, "poll").selfId, guest.selfId);
+  }
+  // An open but half-dead stream must not make a client immortal.
+  advance(89_999);
+  assert.equal(call(host, "poll").players.length, 2);
+  advance(1);
+  assert.equal(call(host, "poll").players.length, 1);
+  assert.equal(call(guest, "resume").error, "gone");
+  stopGuest();
+  stopHostB();
+  advance(89_999);
+  // Reload within the 90-second grace from last accepted poll.
+  assert.equal(call(host, "resume").selfId, host.selfId);
+  advance(90_000);
+  assert.equal(call(host, "resume").error, "gone");
+});
+
+test("ROOM-06: periodic presence never extends the absolute room TTL", () => {
+  const { eng, host, call, advance } = setup();
+  const stop = eng.subscribe(host.code, host.token, () => {});
+  for (let i = 0; i < 119; i++) {
+    advance(30_000);
+    assert.equal(call(host, "poll").code, host.code);
+  }
+  advance(30_000);
+  assert.equal(call(host, "poll").error, "gone");
+  stop();
+});
+
 for (let game = 0; game < 12; game++) {
   test("shared tasks & server grading across discipline " + game, () => {
     const { host, join, call, advance } = setup({

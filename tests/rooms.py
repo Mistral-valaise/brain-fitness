@@ -19,6 +19,7 @@ with sync_playwright() as pw:
         return p
 
     a, b = page("de", 360), page("fr", 1280)
+    a.clock.install()  # Fast-forward only the browser; real server and SSE stay live.
     a.add_init_script(
         """window.releases=0
         Object.defineProperty(navigator,'wakeLock',{value:{request:async()=>({release:async()=>{releases++}})}})"""
@@ -92,6 +93,20 @@ with sync_playwright() as pw:
     b.wait_for_selector("[data-testid=room-code]")
     assert b.inner_text("[data-testid=room-code]").strip() == code
 
+    def assert_idle_presence(selector):
+        a.wait_for_selector(selector)
+        with a.expect_response(
+            lambda response: response.url == f"{url}/room"
+            and response.request.post_data_json.get("action") == "poll"
+        ) as presence:
+            a.clock.fast_forward(31_000)
+        assert presence.value.status == 200
+        assert presence.value.json()["code"] == code
+        a.wait_for_selector(selector)
+
+    # ROOM-06: an actual live SSE client sends a presence poll even when idle.
+    assert_idle_presence(".live-badge.on")
+
     # Host starts multi-game session
     a.click("[data-testid=start-room]")
 
@@ -105,6 +120,8 @@ with sync_playwright() as pw:
             '(turn)=>document.querySelector(".task-meta")?.innerText.includes(turn)',
             arg=f"{i + 1} / 5",
         )
+        if i == 0:
+            assert_idle_presence(".live-dot.on")  # Slow thinking during playing
         prompt_a = a.inner_text(".room h3.problem-title")
         prompt_b = b.inner_text(".room h3.problem-title")
         assert prompt_a == prompt_b
@@ -152,6 +169,7 @@ with sync_playwright() as pw:
         assert p.locator(".breakdown-table").count() == 1
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
 
+    assert_idle_presence("[data-testid=podium]")  # Idle on final standings has no SSE badge
     b.click("#brand")
     a.click("#brand")
 
