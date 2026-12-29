@@ -106,6 +106,8 @@ type RoomSnapshot = {
 };
 
 const SESSION_KEY = "bf-room-session-v1";
+// A server SSE ping cannot prove that the browser is still reachable.
+const ROOM_PRESENCE_POLL_MS = 30_000;
 const RETRY_COOLDOWN_DEFAULT_SEC = 3;
 const RETRY_COOLDOWN_MIN_MS = 1000;
 const RETRY_COOLDOWN_MAX_MS = 3000;
@@ -179,6 +181,7 @@ export function rooms(
   let retryTickTimer: ReturnType<typeof setInterval> | undefined;
   let retryUnlockTimer: ReturnType<typeof setTimeout> | undefined;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let lastRoomRequestAt = 0;
 
   const link = () =>
     location.origin + location.pathname + "#room=" + room!.code;
@@ -309,10 +312,12 @@ export function rooms(
       if (
         !streamConnected ||
         room.phase === "countdown" ||
-        room.phase === "intermission"
+        room.phase === "intermission" ||
+        performance.now() - lastRoomRequestAt >= ROOM_PRESENCE_POLL_MS
       ) {
         void request("poll");
-      } else if (room.phase === "playing") {
+      }
+      if (streamConnected && room.phase === "playing") {
         // Lightweight local clock tick between server pushes
         room.elapsed += 1000;
         const clock = root.querySelector("#elapsed");
@@ -322,6 +327,7 @@ export function rooms(
   }
 
   async function api(action: string, data: object = {}) {
+    lastRoomRequestAt = performance.now();
     const res = await fetch("/room", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -424,6 +430,7 @@ export function rooms(
     stopPollTimer();
     stopStream();
     if (room) void api("leave").catch(() => {});
+    lastRoomRequestAt = 0;
     clearSession();
     if (invitation()) history.replaceState(null, "", location.pathname);
     active = busy = polling = false;
