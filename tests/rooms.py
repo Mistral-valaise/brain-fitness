@@ -169,7 +169,7 @@ with sync_playwright() as pw:
         assert p.locator(".breakdown-table").count() == 1
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
 
-    assert_idle_presence(".live-dot.on")  # Idle on final standings
+    assert_idle_presence("[data-testid=podium]")  # Idle on final standings has no SSE badge
     b.click("#brand")
     a.click("#brand")
 
