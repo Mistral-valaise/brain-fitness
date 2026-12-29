@@ -32,6 +32,7 @@ Use stable IDs in PRs. Checked means implemented with the evidence listed. It do
 - [x] GAME-03 · Spatial Trail (Corsi Block, forward & reverse from level 6+) plus Schulte Grid, Color Shade, Reflex Go/No-Go and Memory Pairs (`src/games-extra.ts`). Verified in `game.test.js` and `rooms.test.js`.
 - [x] ROOM-04 · Reconnect across reloads via tab `sessionStorage` (`resume` action within 90s presence window) + realtime SSE over `POST /room/stream` without URL tokens. Verified in `rooms.test.js` and `tests/rooms.py`.
 - [x] ROOM-05 · Kritzel-style Training Rooms 2.0 (Avatar Builder, 6-char codes, local SVG QR code, 1–6 game playlist, spectator toggle, lock/password, kick, Top-3 animated podium). See [Spec 006](006-multi-game-rooms.md).
+- [x] ROOM-06 · Keep the seat alive in idle lobby, playing and results using authenticated periodic polls while SSE remains connected. Added fake-clock server contract checks in `rooms.test.js` and browser presence checks in `tests/rooms.py`. Preserve the 90-second last-refresh reconnect window and absolute room TTL; server-only pings do not renew presence. CI and physical-device validation are tracked separately.
 
 ## Next proposals, pending product decisions
 
