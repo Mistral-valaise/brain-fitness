@@ -506,7 +506,7 @@ function listenRandom(server) {
   });
 }
 
-test("SEC-02: default observed listener is metrics-only and invalid drain configuration fails closed", async () => {
+test("SEC-02: default observed listener is metrics-only and invalid drain configuration fails closed", { timeout: 15_000 }, async () => {
   const reserve = async () => {
     const server = http.createServer();
     const port = await listenRandom(server);
@@ -534,9 +534,11 @@ test("SEC-02: default observed listener is metrics-only and invalid drain config
       assert.equal((await fetch(`http://127.0.0.1:${metrics.port}${path}`, { method })).status, 404);
     }
   } finally {
-    const exited = new Promise(resolve => child.once("close", resolve));
-    child.kill("SIGTERM");
-    await exited;
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise(resolve => child.once("close", resolve));
+      child.kill("SIGTERM");
+      await exited;
+    }
   }
   const invalid = spawn("node", ["deploy/obs/server.mjs"], {
     env: { ...baseEnv, DRAIN_CONTROL: "on", DRAIN_TOKEN: "short" }, stdio: "ignore",
