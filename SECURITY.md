@@ -18,6 +18,8 @@ Send a minimal reproduction privately to the maintainers through GitHub private 
 
 ## Trust boundaries & safeguards
 
+- **Drain administration (`SEC-02`)**: Drain control is off by default, including in the observed profile. Enable explicitly with `DRAIN_CONTROL=on` and a randomly generated `DRAIN_TOKEN` (at least 32 URL-safe characters). Every drain request requires a bearer token; invalid or absent credentials receive 401 without changing state. Metrics remain unauthenticated on the private metrics port so collectors need no drain credentials. Never expose port 9091 publicly; enforce NetworkPolicy and transport protection on untrusted networks. The standalone Helm drain gate requires an existing Secret; see the [release guide](docs/release.md).
+
 - **No accounts, no database required**: Anyone with the 6-character code (and optional room password) can join an unlocked lobby. Nicknames provide no identity proof; there is no chat or global directory.
 - **Server authority**: Room tasks, grading (`gradeChoice`), points, speed bonuses, session progression, host permissions and rankings are computed exclusively on the server. Answer keys never leave the server.
 - **No tokens in URLs**: Both control actions (`POST /room`) and live Server-Sent Event streams (`POST /room/stream`) pass credentials exclusively in the JSON request body with `Sec-Fetch-Site: same-origin` and `Cache-Control: no-store`.
