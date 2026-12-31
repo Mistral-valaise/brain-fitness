@@ -93,6 +93,7 @@ jobs:
           source "$RUNNER_TEMP/pw/bin/activate"
           python3 -m pip install playwright==1.56.0
           python3 -m playwright install --with-deps chromium
+          export DRAIN_CONTROL=on DRAIN_TOKEN="fixture-drain-token-not-a-real-secret-0001"
           GAME_EVENTS=true WEB_ROOT=dist OTLP=http://127.0.0.1:4318 node deploy/obs/server.mjs &
           pid=$!
           trap 'kill "$pid"' EXIT

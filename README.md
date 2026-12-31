@@ -56,6 +56,8 @@ All 12 competitive disciplines feature adaptive difficulty (levels 1–10), 1–
 
 ## Training Rooms 2.0
 
+The optional drain gate is disabled by default and requires an operator-provided token. See [secure rollout setup](docs/release.md#authenticated-drain-control).
+
 With Node.js 24 installed:
 
 ```sh

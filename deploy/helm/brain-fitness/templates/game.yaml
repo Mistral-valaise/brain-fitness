@@ -30,7 +30,14 @@ spec:
             - {name: TELEMETRY, value: {{ ternary "on" "off" (ne .Values.otlp "") | quote }}}
             - {name: OTLP, value: {{ .Values.otlp | quote }}}
             - {name: GAME_EVENTS, value: "false"}
-            - {name: DRAIN_CONTROL, value: "on"}
+            - {name: DRAIN_CONTROL, value: {{ ternary "on" "off" .Values.drainGate.enabled | quote }}}
+            {{- if .Values.drainGate.enabled }}
+            - name: DRAIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set drainGate.existingSecret before enabling the drain gate" .Values.drainGate.existingSecret | quote }}
+                  key: token
+            {{- end }}
           ports:
             - {name: http, containerPort: 8080}
             - {name: metrics, containerPort: 9091}

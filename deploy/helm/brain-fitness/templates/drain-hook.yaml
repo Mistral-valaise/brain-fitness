@@ -32,6 +32,11 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           env:
+            - name: DRAIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set drainGate.existingSecret before enabling the drain gate" .Values.drainGate.existingSecret | quote }}
+                  key: token
             - name: DRAIN_BASE_URL
               value: "http://brain-fitness:9091"
             - name: DRAIN_TIMEOUT_SEC
@@ -45,6 +50,8 @@ spec:
             - -e
             - |
               const base = process.env.DRAIN_BASE_URL;
+              const token = process.env.DRAIN_TOKEN || "";
+              if (!/^[A-Za-z0-9._~-]{32,}$/.test(token)) throw new Error("Missing or invalid drain token");
               const timeoutMs = Math.min(1800, Math.max(10, Number(process.env.DRAIN_TIMEOUT_SEC || 1800))) * 1000;
               const pollMs = Math.max(1, Number(process.env.DRAIN_POLL_SEC || 5)) * 1000;
               const marginMs = Math.max(0, Number(process.env.DRAIN_MIN_MARGIN_SEC || 60)) * 1000;
@@ -73,7 +80,8 @@ spec:
               async function req(method, path, body) {
                 const r = await fetch(base + path, {
                   method,
-                  headers: body ? { "content-type": "application/json" } : undefined,
+                  headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
+                  redirect: "error",
                   body: body ? JSON.stringify(body) : undefined,
                   signal: AbortSignal.timeout(4000),
                 });

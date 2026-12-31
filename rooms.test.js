@@ -506,6 +506,46 @@ function listenRandom(server) {
   });
 }
 
+test("SEC-02: default observed listener is metrics-only and invalid drain configuration fails closed", { timeout: 15_000 }, async () => {
+  const reserve = async () => {
+    const server = http.createServer();
+    const port = await listenRandom(server);
+    return { server, port };
+  };
+  const app = await reserve();
+  const metrics = await reserve();
+  await Promise.all([app, metrics].map(({server}) => new Promise(resolve => server.close(resolve))));
+  const baseEnv = {
+    ...process.env, WEB_ROOT: "dist", PORT: String(app.port), METRICS_PORT: String(metrics.port),
+    TELEMETRY: "on", DRAIN_CONTROL: "", DRAIN_TOKEN: "",
+  };
+  const child = spawn("node", ["deploy/obs/server.mjs"], { env: baseEnv, stdio: "ignore" });
+  try {
+    let ready = false;
+    for (let i = 0; i < 80; i++) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${metrics.port}/metrics`, { signal: AbortSignal.timeout(1000) });
+        if (response.ok) { assert.match(await response.text(), /bf_drain_active 0/); ready = true; break; }
+      } catch {}
+      await delay(50);
+    }
+    assert.equal(ready, true, "metrics must remain available");
+    for (const [path, method] of [["/internal/drain", "GET"], ["/internal/drain/lock", "POST"], ["/internal/drain/unlock", "POST"]]) {
+      assert.equal((await fetch(`http://127.0.0.1:${metrics.port}${path}`, { method })).status, 404);
+    }
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise(resolve => child.once("close", resolve));
+      child.kill("SIGTERM");
+      await exited;
+    }
+  }
+  const invalid = spawn("node", ["deploy/obs/server.mjs"], {
+    env: { ...baseEnv, DRAIN_CONTROL: "on", DRAIN_TOKEN: "short" }, stdio: "ignore",
+  });
+  assert.equal(await new Promise(resolve => invalid.once("close", resolve)), 1);
+});
+
 test("AC-BF-07: zero-PII audit of draining HTTP responses, drain status, metrics, OTLP traces and logs", async () => {
   const spans = [];
   const logs = [];
@@ -531,6 +571,8 @@ test("AC-BF-07: zero-PII audit of draining HTTP responses, drain status, metrics
       PORT: String(appPort),
       METRICS_PORT: String(metricsPort),
       TELEMETRY: "on",
+      DRAIN_CONTROL: "on",
+      DRAIN_TOKEN: "fixture-drain-token-not-a-real-secret-0001",
       OTLP: `http://127.0.0.1:${otlpPort}`,
       DEPLOYMENT_ENVIRONMENT: "test",
     },
@@ -569,14 +611,26 @@ test("AC-BF-07: zero-PII audit of draining HTTP responses, drain status, metrics
       assert.equal(r.status, 404);
     }
 
+    // SEC-02: rejected requests do not drain or unlock rooms.
+    const auth = { authorization: "Bearer fixture-drain-token-not-a-real-secret-0001" };
+    for (const [path, method] of [["/internal/drain", "GET"], ["/internal/drain/lock", "POST"], ["/internal/drain/unlock", "POST"]]) {
+      for (const headers of [{}, { authorization: "Bearer invalid" }]) {
+        const rejected = await fetch(`http://127.0.0.1:${metricsPort}${path}`, { method, headers });
+        assert.equal(rejected.status, 401);
+      }
+    }
+    assert.equal((await (await fetch(`http://127.0.0.1:${metricsPort}/internal/drain`, { headers: auth })).json()).draining, false);
     // Lock drain on internal port
     const lockRes = await fetch(`http://127.0.0.1:${metricsPort}/internal/drain/lock`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...auth },
       body: JSON.stringify({ ttlMs: 60_000, reason: "privacy-audit" }),
     });
     assert.equal(lockRes.status, 200);
     const lockBody = await lockRes.json();
+    const rejectedUnlock = await fetch(`http://127.0.0.1:${metricsPort}/internal/drain/unlock`, { method: "POST" });
+    assert.equal(rejectedUnlock.status, 401);
+    assert.equal((await (await fetch(`http://127.0.0.1:${metricsPort}/internal/drain`, { headers: auth })).json()).draining, true);
 
     // Attempt new room creation while draining -> constant-shape 503 + Retry-After: 30
     const blockedRes = await fetch(`http://127.0.0.1:${appPort}/room`, {
@@ -594,7 +648,7 @@ test("AC-BF-07: zero-PII audit of draining HTTP responses, drain status, metrics
     const blockedBody = await blockedRes.json();
     assert.deepEqual(blockedBody, { error: "draining" });
 
-    const statusBody = await (await fetch(`http://127.0.0.1:${metricsPort}/internal/drain`)).json();
+    const statusBody = await (await fetch(`http://127.0.0.1:${metricsPort}/internal/drain`, { headers: auth })).json();
     const metricsText = await (await fetch(`http://127.0.0.1:${metricsPort}/metrics`)).text();
     assert.match(metricsText, /bf_drain_active 1/);
 
@@ -606,6 +660,7 @@ test("AC-BF-07: zero-PII audit of draining HTTP responses, drain status, metrics
       sentinelPass,
       sentinelBlocked,
       "BlockedPassword99",
+      "fixture-drain-token-not-a-real-secret-0001",
       created.code,
       created.token,
     ]) {
@@ -654,6 +709,7 @@ test("AC-BF-10: PreSync drain-hook requires safeToRollout, activeRooms === 0, an
   const runScenario = async (handler, extraEnv = {}) => {
     let unlocked = false;
     const srv = http.createServer((req, res) => {
+      if (req.headers.authorization !== "Bearer fixture-drain-token-not-a-real-secret-0001") { res.writeHead(401).end(); return; }
       if (req.url === "/internal/drain/unlock" && req.method === "POST") {
         unlocked = true;
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ draining: false }));
@@ -665,6 +721,7 @@ test("AC-BF-10: PreSync drain-hook requires safeToRollout, activeRooms === 0, an
     try {
       const result = await runDrainHook(script, {
         DRAIN_BASE_URL: `http://127.0.0.1:${port}`,
+        DRAIN_TOKEN: "fixture-drain-token-not-a-real-secret-0001",
         DRAIN_TIMEOUT_SEC: "10",
         DRAIN_POLL_SEC: "1",
         DRAIN_MIN_MARGIN_SEC: "60",

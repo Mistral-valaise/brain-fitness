@@ -2,6 +2,8 @@
 
 ## Rollout admission safety
 
+**SEC-02**: Control is opt-in and must fail closed with missing or malformed configuration. With the gate enabled, all internal drain methods require a valid bearer token; missing/wrong tokens return 401 before mutation. The metrics-only mode returns 404 for drain routes and keeps unauthenticated metrics private to the collector. No credentials enter telemetry or public routes. The PreSync Job and app use the same existing Secret. Existing drain/leave/expiry semantics remain unchanged; migration and rollback use a planned idle window where necessary.
+
 Brain Fitness runs as a single replica (`replicas: 1`, `strategy: Recreate`) with in-memory rooms and a 90-second player presence timeout (`PRESENCE_TIMEOUT_MS = 90_000`).
 
 1. **Internal-only control plane**: Drain endpoints (`GET /internal/drain`, `POST /internal/drain/lock`, `POST /internal/drain/unlock`) are served exclusively on the internal metrics/admin port (`9091`). The public HTTP port (`8080`) always returns `404` for `/internal/*`.

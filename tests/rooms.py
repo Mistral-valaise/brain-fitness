@@ -6,6 +6,7 @@ from playwright.sync_api import sync_playwright
 
 url = "http://127.0.0.1:8080"
 internal_url = f"http://127.0.0.1:{os.getenv('METRICS_PORT', '9091')}"
+drain_auth = {"Authorization": "Bearer " + os.environ["DRAIN_TOKEN"]}
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), headless=True)
 
@@ -183,7 +184,7 @@ with sync_playwright() as pw:
     lock_req = urllib.request.Request(
         f"{internal_url}/internal/drain/lock",
         b'{"reason":"e2e-race","ttlMs":60000}',
-        {"Content-Type": "application/json"},
+        {"Content-Type": "application/json", **drain_auth},
     )
     lock_state = json.load(urllib.request.urlopen(lock_req, timeout=3))
     assert lock_state["draining"] is True and lock_state["safeToRollout"] is False
@@ -230,7 +231,7 @@ with sync_playwright() as pw:
     a.wait_for_selector("[data-testid=room-code]")
     a.click("#brand")
     a.wait_for_timeout(200)
-    drain_after = json.load(urllib.request.urlopen(f"{internal_url}/internal/drain", timeout=3))
+    drain_after = json.load(urllib.request.urlopen(urllib.request.Request(f"{internal_url}/internal/drain", headers=drain_auth), timeout=3))
     assert drain_after["draining"] is True and drain_after["safeToRollout"] is True
 
     # AC-BF-03: Expired/unknown room session during drain clears session and notifies user
@@ -262,7 +263,7 @@ with sync_playwright() as pw:
 
     # Unlock drain -> Browser B waits for cooldown unlock and clicks Retry -> room created, notify("") cleared
     urllib.request.urlopen(
-        urllib.request.Request(f"{internal_url}/internal/drain/unlock", b"", method="POST"),
+        urllib.request.Request(f"{internal_url}/internal/drain/unlock", b"", headers=drain_auth, method="POST"),
         timeout=3,
     ).close()
     b.wait_for_function(

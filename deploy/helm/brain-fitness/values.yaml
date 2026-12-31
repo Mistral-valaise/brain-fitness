@@ -5,6 +5,7 @@ otlp: ""
 openShift: false
 drainGate:
   enabled: false
+  existingSecret: "" # Existing namespace Secret with key token; required when enabled.
   timeoutSeconds: 1800
   pollIntervalSeconds: 5
   minLockMarginSeconds: 60

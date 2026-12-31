@@ -23,7 +23,9 @@ class Receiver(http.server.BaseHTTPRequestHandler):
 with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as collector:
     threading.Thread(target=collector.serve_forever, daemon=True).start()
     env = dict(os.environ, PORT="18080", METRICS_PORT="19091", WEB_ROOT="dist",
-               OTLP=f"http://127.0.0.1:{collector.server_port}")
+               OTLP=f"http://127.0.0.1:{collector.server_port}", DRAIN_CONTROL="on",
+               DRAIN_TOKEN="fixture-drain-token-not-a-real-secret-0001")
+    auth = {"Authorization": "Bearer " + env["DRAIN_TOKEN"]}
     app = subprocess.Popen(["node", "deploy/obs/server.mjs"], env=env)
     try:
         for attempt in range(50):
@@ -98,7 +100,7 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as collector:
         lock_req = urllib.request.Request(
             "http://127.0.0.1:19091/internal/drain/lock",
             b'{"reason":"integration-test","ttlMs":60000}',
-            {"Content-Type": "application/json"},
+            {"Content-Type": "application/json", **auth},
         )
         lock_state = json.load(urllib.request.urlopen(lock_req, timeout=2))
         assert lock_state["draining"] is True and lock_state["safeToRollout"] is False
@@ -115,11 +117,11 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Receiver) as collector:
         # Existing room can still leave -> safeToRollout flips true
         leave_body = json.dumps({"action": "leave", "code": created["code"], "token": created["token"]}).encode()
         assert json.load(send_room(leave_body))["left"] is True
-        after_leave = json.load(urllib.request.urlopen("http://127.0.0.1:19091/internal/drain", timeout=2))
+        after_leave = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:19091/internal/drain", headers=auth), timeout=2))
         assert after_leave["safeToRollout"] is True and after_leave["activeRooms"] == 0
 
         # Unlock restores room creation cleanly
-        unlock_req = urllib.request.Request("http://127.0.0.1:19091/internal/drain/unlock", b"", method="POST")
+        unlock_req = urllib.request.Request("http://127.0.0.1:19091/internal/drain/unlock", b"", headers=auth, method="POST")
         assert json.load(urllib.request.urlopen(unlock_req, timeout=2))["draining"] is False
 
         # Verify per-IP rate limiting triggers 429 cleanly

@@ -3,13 +3,19 @@ import { clientKeyFromRequest, createRateLimiter } from "./ratelimit.mjs";
 import { pathToFileURL } from "node:url";
 import http from "node:http";
 import { existsSync, readFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 
 const APP_VERSION = "1.2.0";
 const MAX_ROOM_BYTES = 1024;
 const root = process.env.WEB_ROOT || "/web";
 const observed = process.env.TELEMETRY !== "off";
+const drainEnabled = process.env.DRAIN_CONTROL === "on";
+const drainToken = process.env.DRAIN_TOKEN || "";
+if (drainEnabled && !/^[A-Za-z0-9._~-]{32,}$/.test(drainToken))
+  throw new Error("DRAIN_CONTROL=on requires a DRAIN_TOKEN of at least 32 URL-safe characters");
+const hash = (value) => createHash("sha256").update(value).digest();
+const drainAuthHash = drainEnabled ? hash("Bearer " + drainToken) : null;
 const games = process.env.GAME_EVENTS === "true";
 
 const DEFAULT_ASSETS = [
@@ -723,6 +729,12 @@ async function handleInternal(req, res) {
     res.setHeader("Content-Type", "text/plain; version=0.0.4");
     return res.end(metrics());
   }
+  if (!drainEnabled || !["/internal/drain", "/internal/drain/lock", "/internal/drain/unlock"].includes(path))
+    return res.writeHead(404).end();
+  if (!timingSafeEqual(drainAuthHash, hash(req.headers.authorization || ""))) {
+    res.setHeader("WWW-Authenticate", "Bearer");
+    return res.writeHead(401).end();
+  }
   if (req.method === "GET" && path === "/internal/drain") {
     res.setHeader("Content-Type", "application/json");
     return res.end(JSON.stringify(roomEngine.drainStatus()));
@@ -744,7 +756,7 @@ async function handleInternal(req, res) {
   return res.writeHead(404).end();
 }
 
-if (observed || process.env.DRAIN_CONTROL !== "off")
+if (observed || drainEnabled)
   http
     .createServer((req, res) => void handleInternal(req, res))
     .listen(Number(process.env.METRICS_PORT || 9091));
