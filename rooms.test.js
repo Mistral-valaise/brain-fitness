@@ -506,6 +506,44 @@ function listenRandom(server) {
   });
 }
 
+test("SEC-02: default observed listener is metrics-only and invalid drain configuration fails closed", async () => {
+  const reserve = async () => {
+    const server = http.createServer();
+    const port = await listenRandom(server);
+    return { server, port };
+  };
+  const app = await reserve();
+  const metrics = await reserve();
+  await Promise.all([app, metrics].map(({server}) => new Promise(resolve => server.close(resolve))));
+  const baseEnv = {
+    ...process.env, WEB_ROOT: "dist", PORT: String(app.port), METRICS_PORT: String(metrics.port),
+    TELEMETRY: "on", DRAIN_CONTROL: "", DRAIN_TOKEN: "",
+  };
+  const child = spawn("node", ["deploy/obs/server.mjs"], { env: baseEnv, stdio: "ignore" });
+  try {
+    let ready = false;
+    for (let i = 0; i < 80; i++) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${metrics.port}/metrics`, { signal: AbortSignal.timeout(1000) });
+        if (response.ok) { assert.match(await response.text(), /bf_drain_active 0/); ready = true; break; }
+      } catch {}
+      await delay(50);
+    }
+    assert.equal(ready, true, "metrics must remain available");
+    for (const [path, method] of [["/internal/drain", "GET"], ["/internal/drain/lock", "POST"], ["/internal/drain/unlock", "POST"]]) {
+      assert.equal((await fetch(`http://127.0.0.1:${metrics.port}${path}`, { method })).status, 404);
+    }
+  } finally {
+    const exited = new Promise(resolve => child.once("close", resolve));
+    child.kill("SIGTERM");
+    await exited;
+  }
+  const invalid = spawn("node", ["deploy/obs/server.mjs"], {
+    env: { ...baseEnv, DRAIN_CONTROL: "on", DRAIN_TOKEN: "short" }, stdio: "ignore",
+  });
+  assert.equal(await new Promise(resolve => invalid.once("close", resolve)), 1);
+});
+
 test("AC-BF-07: zero-PII audit of draining HTTP responses, drain status, metrics, OTLP traces and logs", async () => {
   const spans = [];
   const logs = [];
@@ -588,6 +626,9 @@ test("AC-BF-07: zero-PII audit of draining HTTP responses, drain status, metrics
     });
     assert.equal(lockRes.status, 200);
     const lockBody = await lockRes.json();
+    const rejectedUnlock = await fetch(`http://127.0.0.1:${metricsPort}/internal/drain/unlock`, { method: "POST" });
+    assert.equal(rejectedUnlock.status, 401);
+    assert.equal((await (await fetch(`http://127.0.0.1:${metricsPort}/internal/drain`, { headers: auth })).json()).draining, true);
 
     // Attempt new room creation while draining -> constant-shape 503 + Retry-After: 30
     const blockedRes = await fetch(`http://127.0.0.1:${appPort}/room`, {
