@@ -2,6 +2,8 @@
 
 Read [the product requirements](docs/PRD.md), [task ledger](docs/specs/TASKS.md), [architecture](docs/ARCHITECTURE.md) and [security model](SECURITY.md) before choosing a task. [Patterns](docs/PATTERNS.md) explains how to extend the code. Keep one task ID in the PR and describe the user-observable behavior.
 
+For routine reviews, follow the owner-approved [maintenance policy](MAINTENANCE.md).
+
 ## Development loop
 
 1. Confirm the branch, base SHA and clean paths. Keep unrelated user changes. Pick an open task and record the acceptance evidence needed. For new work add a spec and edge cases before implementation.

@@ -11,8 +11,10 @@ updates:
       include: scope
     open-pull-requests-limit: 5
     groups:
-      minor-and-patch:
-        update-types: [minor, patch]
+      npm-patch:
+        update-types: [patch]
+      npm-minor:
+        update-types: [minor]
 
   - package-ecosystem: github-actions
     directory: /
@@ -23,8 +25,12 @@ updates:
       prefix: ci
       include: scope
     groups:
-      actions:
+      actions-patch:
         patterns: ["*"]
+        update-types: [patch]
+      actions-minor:
+        patterns: ["*"]
+        update-types: [minor]
 
   - package-ecosystem: docker
     directory: /
